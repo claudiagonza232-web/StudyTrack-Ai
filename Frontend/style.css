@@ -6,18 +6,61 @@
 
 body{
     font-family: 'Segoe UI', Arial, sans-serif;
-    background-color: #faf8ff;
-    color: #302448;
+    background-color: #f5f8fd;
+    color: #13233e;
     line-height: 1.6;
 }
 html{
     scroll-behavior: smooth;
 }
+a{
+    text-decoration:none;
+}
 
 /*Navigation*/
 .navbar{
+    background-color: #0b1f3a;
     display:flex;
     justify-content: space-between;
     align-items: center;
     padding: 20px 8%;
+}
+
+.logo{
+    color: white;
+    font-size: 24px;
+    font-weight: bold;
+}
+
+.logo span{
+    color: #38a8ff;
+}
+.nav-link a{
+    color: white;
+    font-weight:500;
+}
+
+.nav-links a:hover{
+    color: #7dc5ff;
+}
+
+.nav-links .nav-button{
+    background-color: #38a8ff;
+    padding: 10px 22px;
+    border-radius: 9px;
+}
+
+/* HOME PAGE */
+.hero{
+    min-height: 590px;
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 55px;
+    padding: 90px 8%;
+    background: linear-gradient(120deg, #ffffff, #e7f3ff);
+}
+
+.hero-content{
+    max-width: 600px;
 }
