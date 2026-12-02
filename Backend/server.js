@@ -1,0 +1,61 @@
+require('dotenv').config();
+
+// Import packages
+const express = require('express');
+const mongoose = require('mongoose');
+
+// Import signup routes
+const authRoutes = require('./routes/auth');
+
+// Create Express application
+const app = express();
+
+// Choose the port
+const PORT = process.env.PORT || 3000;
+
+// Read JSON information sent by frontend
+app.use(express.json());
+
+// Read information from HTML forms
+app.use(express.urlencoded({ extended: false }));
+
+// Connect signup routes
+app.use('/api/auth', authRoutes);
+
+// Test route to check server and database
+app.get('/api/health', (req, res) => {
+    res.json({
+        message: "StudyTrack AI backend is working!",
+        database: mongoose.connection.readyState === 1
+            ? "Connected"
+            : "Disconnected"
+    });
+});
+// Connect to MongoDB before starting Express
+async function startServer() {
+
+    try {
+        // Check that .env contains MongoDB connection information
+        if (!process.env.MONGO_URI) {
+            throw new Error('MONGO_URI is missing from .env');
+        }
+
+        // Connect to MongoDB Atlas
+        await mongoose.connect(process.env.MONGO_URI, {
+            dbName: process.env.DB_NAME || 'studytrack'
+        });
+        console.log('MongoDB connected successfully!');
+
+        // Start the server ONLY ONCE
+        app.listen(PORT, () => {
+            console.log(`Server running at http://localhost:${PORT}`);
+        });
+
+    } catch (error) {
+        // Print error if database connection fails
+        console.error('Error connecting to MongoDB:', error.message);
+        process.exit(1);
+    }
+}
+// Start our application
+startServer();
