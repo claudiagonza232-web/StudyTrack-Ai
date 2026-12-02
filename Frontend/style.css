@@ -274,3 +274,21 @@ footer{
     padding: 25px;
 }
 
+@media (max-width: 850px){
+    .hero {
+        grid-template-columns: 1fr;
+        padding: 65px 6%;
+    }
+    .feature-grid{
+        grid-template-columns: 1fr;
+    }
+    .navbar{
+        flex-direction: column;
+        gap: 20px;
+    }
+    .av-links{
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 15px;
+    }
+}
