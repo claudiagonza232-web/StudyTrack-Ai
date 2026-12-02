@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyTrack AI| Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+    <header class="navbar">
+        <a href="dashboard.html" class="logo">
+            StudyTrack AI 📘</a>
+            <nav class="nav-links">
+                <a href="dashboard.html">Dashboard</a>
+                <a href="login.html" id="logout-button"
+                class="nav-button">Log Out</a>
+            </nav>
+            </header>
+
+            <div class="dashboard-layout">
+
+                <!-- Sidebar -->
+                <aside class="sidebar">
+                    <h3>Workspace</h3>
+
+            <nav class="sidebar-links">
+                <a href="dashboard.html" class="active">
+                    Dashboard 📊
+                </a>
+            <a href="flashcards.html">
+                Flashcards 🃏
+            </a>
+            <a href="quiz.html">
+                AI Quizzes 🧠
+            </a>
+
+            <a href="#progress">
+                My Progress 📈
+            </a>
+            </nav>
+
+        </aside>
+        
+        <!-- Dashboard Content -->
+        <main class="dashboard-content">
+
+        <!-- Welcome Section -->
+         <section class="welcome-banner">
+
+            <h1>
+                Welcome back,
+                <span id="student-name">Student</span>
+            </h1>
+
+            <p> 
+                Ready to make progress today?
+                Let's make studying easier!
+            </p>
+
+            <a href="flashcards.html" class="btn-primary">
+                Start Studying
+            </a>
+         </section>
+
+        <!-- Student Statistics -->
+         <section class="stats-grid">
+
+            <article class="stat-card">
+                <h3>Study Sets</h3>
+                <h2 id="study-set-count">0</h2>
+                <p>Saved study material</p>
+            </article>
+
+            <article class="stat-card">
+                <h3>Quizzes Taken</h3>
+                <h2 id="quizzes-taken-count">0</h2>
+                <p>Completed AI quizzes</p>
+            </article>
+            <article class="stat-card">
+                <h3>Progress</h3>
+                <h2 id="progress-count">0%</h2>
+                <p>Overall study progress</p>
+            </article>
+
+            </section>
+            <!-- Study Modes -->
+             <h2>Study Modes</h2>
+
+             <div class="study-grid">
+                <article class="study-card">
+
+                  <div class="study-icon">📘</div>
+                  <h3>Flashcards</h3>
+                  <p>
+                    Review and memorize key concepts with flashcards 
+                    at your own pace.
+                  </p>
+
+                  <a href="flashcards.html" 
+                  class="btn-secondary">
+                    Study Flashcards
+                  </a>
+                </article>
+
+                <article class="study-card">
+
+                  <div class="study-icon">🧠</div>
+                  <h3>AI Practice Quizzes</h3>
+                  <p>
+                    Test your knowledge with AI-generated quizzes 
+                    and track your progress.
+                  </p>
+
+                  <a href="quiz.html" 
+                  class="btn-secondary">
+                    Take AI Quizzes
+                  </a>
+                </article>
+                </div>
+                </section>
+
+                <section id="progress" class="dashboard-section">
+                    <h2>My Study Progress</h2>
+                    <div class="progress-card">
+                        <p id="ai-recommendation">
+                            Complete your first quiz to receive 
+                            personalized AI study recommendations 
+                            and identify areas for improvement.
+                        </p>
+                    </div>
+
+                </section>
+
+        </main>
+        </div>
+
+</body>
+</html>
