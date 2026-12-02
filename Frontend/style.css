@@ -286,7 +286,7 @@ footer{
         flex-direction: column;
         gap: 20px;
     }
-    .av-links{
+    .nav-links{
         flex-wrap: wrap;
         justify-content: center;
         gap: 15px;
