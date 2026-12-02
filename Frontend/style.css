@@ -64,3 +64,39 @@ a{
 .hero-content{
     max-width: 600px;
 }
+
+.hero-tag{
+    display: inline-block;
+    padding: 8px 16px;
+    background-color: #dcecff;
+    border-radius: 30px;
+    color: #0759c9;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 25px;
+}
+
+.hero h1{
+    font-size: clamp(30px, 5vw, 64px);
+    line-height: 1.15;
+    letter-spacing: -2px;
+    margin-bottom: 25px;
+}
+
+.hero h1 span{
+    color: #0866e8;
+}
+
+.hero-content > p {
+    color: #64748b;
+    font-size: 18px;
+    max-width: 530px;
+    margin-bottom: 32px;
+}
+
+.hero-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
