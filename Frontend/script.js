@@ -117,4 +117,48 @@ if(cardContent){
 }
 
 
+//=============================
+//Signup from validation
+//=============================
+
+const signupForm = document.getElementById("signup-form");
+if(signupForm){
+    signupForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+
+        const username = 
+        document.getElementById("username").value.trim();
+        const email = 
+        document.getElementById("email").value.trim();
+        const password = 
+        document.getElementById("password").value;
+
+        const confirmPassword = 
+        document.getElementById("confirm-password").value;
+
+        const signupMessage = document.getElementById("signup-message");
+
+        if(!username || !email || !password || !confirmPassword){
+            signupMessage.textContent = "Please fill in all fields.";
+            signupMessage.style.color = "red";
+            return;
+        }
+        if (password.length < 6){
+            signupMessage.textContent = "Password must be at least 6 characters long.";
+            signupMessage.style.color = "red";
+            return;
+        }
+        if (password !== confirmPassword){
+            signupMessage.textContent = "Passwords do not match.";
+            signupMessage.style.color = "red";
+            return;
+        }
+        //Backend signup intergration goes here 
+
+        signupMessage.textContent = "Validation successful. Account registration is not connected yet";
+        signupMessage.style.color = "#0866e8";
+    });
+}
+
+
 
