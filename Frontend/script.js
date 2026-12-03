@@ -159,6 +159,37 @@ if(signupForm){
         signupMessage.style.color = "#0866e8";
     });
 }
+\
+//=============================
+//Login Functionality
+//=============================
 
+const loginForm = document.getElementById("login-form");
+if(loginForm){
+    loginForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+
+        const loginMessage = document.getElementById("login-message");
+
+        if(!username || !password){
+            loginMessage.textContent = "Please fill in all fields.";
+            loginMessage.style.color = "red";
+            return;
+        }
+       // Temp demonstration account
+       // Replace with backend authentication before deployment
+
+       if(username === "test" && password === "test"){
+           sessionStorage.setItem("demoUsername", username);
+           window.location.href = "dashboard.html";
+       }else{
+        loginMessage.textContent = "Demo account only. Real authentication is not connected yet.";
+        loginMessage.style.color = "red";
+       }
+    });
+}
 
 
