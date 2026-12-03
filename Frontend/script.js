@@ -32,5 +32,89 @@ let currentCard = 0;
 let showingAnswer = false;  
 let reviewedCards = new Set();
 
-    
+// Flashcard Elements
+const cardContent = document.getElementById("card-content");
+const cardType = document.getElementById("card-type");
+const cardCounter = document.getElementById("card-counter");
+const flipButton = document.getElementById("flip-card");
+const previousButton = document.getElementById("previous-card");
+const nextButton = document.getElementById("next-card");
+const flashcardProgress = document.getElementById("flashcard-progress");
+const studySet = document.getElementById("study-set");
+
+//Flashcard Functionality 
+if(cardContent){
+    function displayCard(){
+        showingAnswer = false;
+        cardContent.textContent = flashcards[currentCard].question;
+        cardType.textContent = "Question";
+        flipButton.textContent = "Reveal Answer";
+
+        cardCounter.textContent =
+        `Flashcard ${currentCard + 1} of ${flashcards.length}`;
+        previousButton.disabled = currentCard === 0;
+        nextButton.disabled = currentCard === flashcards.length - 1;
+        
+    }
+// Reveal Answer
+    flipButton.addEventListener("click", function () {
+        showingAnswer = !showingAnswer;
+        if(showingAnswer){
+            cardContent.textContent = flashcards[currentCard].answer;
+            cardType.textContent = "Answer";
+            flipButton.textContent = "Show Question";
+
+            reviewedCards.add(currentCard);
+            updateProgress();
+        } else {
+            cardContent.textContent = flashcards[currentCard].question;
+            cardType.textContent = "Question";
+            flipButton.textContent = "Reveal Answer";
+        }
+    });
+
+    //Previous Flashcard
+    previousButton.addEventListener("click", function () {
+        if(currentCard > 0){
+            currentCard--;
+            displayCard();
+        }
+    });
+
+    //Next Flashcard
+    nextButton.addEventListener("click", function () {
+        if(currentCard < flashcards.length - 1){
+            currentCard++;
+            displayCard();
+        }
+    });
+
+    // Update Progress
+    function updateProgress(){
+        progressBar.max = flashcards.length;
+        progressBar.value = reviewedCards.size;
+
+        flashcardProgress.textContent = 
+        `${reviewedCards.size} out of ${flashcards.length} flashcards reviewed`;
+    }
+    // Select Study Set 
+    if(studySet) {
+        studySet.value = "database";
+        studySet.addEventListener("change", function () {
+            if (studySet.value === "database") {
+                currentCard = 0;
+                reviewedCards.clear();
+                displayCard();
+                updateProgress();
+            }else{
+                studySet.value = "database";
+
+            }
+        });
+    }
+    displayCard();
+    updateProgress();
+}
+
+
 
