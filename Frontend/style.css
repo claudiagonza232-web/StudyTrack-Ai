@@ -265,14 +265,6 @@ a{
     margin: 10px 0 25px;
 }
 
-/* Footer */
-
-footer{
-    background-color: #0b1f3a;
-    color: #cbd5e1;
-    text-align: center;
-    padding: 25px;
-}
 
 @media (max-width: 850px){
     .hero {
