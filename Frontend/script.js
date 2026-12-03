@@ -192,4 +192,45 @@ if(loginForm){
     });
 }
 
+//================
+//Dashboard Functionality
+//================
+
+const studentName = document.getElementById("student-name");
+const studySetCount = document.getElementById("study-set-count");
+const quizCount = document.getElementById("quiz-count");
+const averageScore = document.getElementById("average-score");
+const aiRecommendation = document.getElementById("ai-recommendation");
+
+if(studentName){
+    const savedUsername = sessionStorage.getItem("demoUsername");
+    studentName.textContent = savedUsername || "Student";
+}
+
+if(studySetCount){
+    // One sample database study set
+    studySetCount.textContent = "1";
+}
+if (quizCount){
+    quizCount.textContent = sessionStorage.getItem("demoQuizCount") || "0";
+}
+if(averageScore){
+    const completedQuizzes = Number(sessionStorage.getItem("quizCount")|| 0); 
+    const totalScore = Number(sessionStorage.getItem("totalScore") || 0);
+    if(completedQuizzes > 0){
+        averageScore.textContent = (totalScore / completedQuizzes) + "%";
+    } else {
+        averageScore.textContent = "-";
+    }
+}
+if (aiRecommendation) {
+
+    const recommendation =
+        sessionStorage.getItem("studyRecommendation");
+
+    if (recommendation) {
+
+        aiRecommendation.textContent = recommendation;
+    }
+}
 
