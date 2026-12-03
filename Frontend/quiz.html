@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyTrack-Ai | AI Quizzes</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Navigation -->
+     <header class="navbar">
+        <a href="dashboard.html" class="logo">
+            StudyTrack 📘 <span>Ai<span>
+        </a>
+
+        <nav class="nav-links">
+            <a href="dashboard.html">Dashboard</a>
+            <a href="login.html" id="logout-button" 
+            class="nav-button">Log out</a>
+        </nav>
+     </header>
+
+     <div class="dashboard-layout">
+
+        <!-- Sidebar -->
+         <aside class="sidebar">
+            <h3>Workspace</h3>
+
+            <nav class="sidebar-links">
+                <a href="dashboard.html">Dashboard</a>
+                <a href="flashcards.html">
+                    Flashcards
+                </a>
+                <a href="quiz.html" class="active">AI Quizzes</a>
+                <a href="dashboard.html#progress">
+                    My Progress
+                </a>
+            </nav>
+        </aside>
+        <!-- Quiz Content -->
+         <main class="dashboard-content">
+            <section class="quiz-header">
+                <h1> AI Practice Quizzes</h1>
+
+                <p>
+                    Test your knowledge and improve your understanding with
+                    AI-generated questions.
+                </p>
+            </section>
+
+            <!-- Generate Quiz -->
+             <section class="quiz-generation">
+                <h2>Create a Practice Quiz</h2>
+
+                <form id="quiz-form">
+                    <div class="form-group">
+                        <label for="study-topic">
+                            Study Topic:
+                            </label>
+                    <input type="text" id="study-topic"
+                    placeholder="Example: Database Systems"
+                    required>
+                        
+                </div>
+                
+                <div class="form-group">
+                    <label for="study-material">
+                        Study Material
+                    </label>
+
+                    <textarea id="study-material" 
+                           rows="6" 
+                       placeholder="Enter your notes or study material here..." 
+                       required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="question-count">
+                        Number of Questions
+                    </label>
+
+                    <select id="question-count"> 
+                        <option value="5">5</option>
+                        <option value="10">10</option>
+                        <option value="15">15</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="difficulty">
+                        Difficulty Level
+                    </label>
+                    <select id="difficulty">
+                        <option value="easy">Easy</option>
+                        <option value="medium">Medium</option>
+                        <option value="hard">Hard</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn-primary">
+                    Generate AI Quiz
+                </button>
+
+                <p id="quiz-message" role="status"></p>
+
+                </form>
+            </section>
+
+            <!-- Quiz Questions -->
+             <section id="quiz-section"
+             class="quiz-section" hidden>
+            <h2> Practice Questions</h2>
+
+            <p id="question-counter"></p>
+            <div id="quiz-questions"></div>
+            <button type="button" id="submit-quiz" class="btn-primary">
+                Submit Quiz
+            </button>
+            
+            </section>
+
+            <!-- Quiz Results -->
+             <section id="quiz-results" class="quiz-results" hidden>
+
+                <h2>Quiz Results</h2>
+                <div class="progress-card">
+                    <h3>Your Score</h3>
+
+                    <h2 id="quiz-score"></h2>
+                    <p id="quiz-feedback"></p>
+                </div>
+
+                <div class="progress-card">
+                    <h3>Topics to Improve</h3>
+                    <p id="topics-to-improve"></p>
+                    </div>
+
+                    <div class="progress-card">
+                        <h3>AI Study Recommendations</h3>
+                        <p id="quiz-recommendations"></p>
+                    </div>
+
+                    <button type="button" id="retake-quiz" 
+                    class="btn-primary">
+                        Retake Quiz
+                    </button>   
+
+                    <a href="dashboard.html" class="btn-primary">
+                        Back to Dashboard
+                    </a>
+                </section>
+         </main>
+
+
+     </div>
+
+</body>
+</html>
