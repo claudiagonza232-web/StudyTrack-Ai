@@ -35,7 +35,14 @@ a{
 .logo span{
     color: #38a8ff;
 }
-.nav-link a{
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+}
+
+.nav-links a{
     color: white;
     font-weight:500;
 }
@@ -192,8 +199,7 @@ a{
 
 .preview-flashcard p{
     font-size: 13px;
-    color: #64748b;
-    font-size: 13px;
+    color: #c9e3ff;
 }
 
 .features{
@@ -267,7 +273,7 @@ a{
 
 
 @media (max-width: 850px){
-    .hero {
+    .hero{
         grid-template-columns: 1fr;
         padding: 65px 6%;
     }
@@ -283,4 +289,30 @@ a{
         justify-content: center;
         gap: 15px;
     }
+    .dashboard-layout{
+        flex-direction: column;
+    }
+    .sidebar{
+        width: 100%;
+    }
+    .sidebar-links{
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+    .dashboard-content{
+        padding: 20px;
+    }
+    .stats-grid,
+    .study-grid{
+        grid-template-columns: 1fr;
+    }
+    .welcome-banner,
+    .auth-card{
+        padding: 25px;
+    }
+    .flashcard{
+        min-height: 250px;
+    }
 }
+
+
