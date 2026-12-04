@@ -271,6 +271,65 @@ a{
     margin: 10px 0 25px;
 }
 
+/* Login and Signup */
+.auth-section{
+    min-height: 85vh;
+    display: grid;
+    place-items: center;
+    padding: 40px 20px;
+}
+
+.auth-card{
+    background: white;
+    width: 100%;
+    max-width: 450px;
+    padding: 35px;
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(10, 40, 90, 0.1);
+}
+.auth-card h1,
+.auth-description,
+.auth-link{
+    text-align: center;
+}
+.auth-description{
+    color: #64748b;
+    margin-bottom: 25px;
+}
+.form-group{
+    margin-bottom: 18px;
+}
+.form-group label{
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+.form-group input,
+.form-group select,
+.form-group textarea,
+.study-set-section select{
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #dce7f5;
+    border-radius: 8px;
+    font: inherit;
+}
+.auth-buitton:hover{
+    background: #004db8;
+}
+.auth-link{
+    margin-top: 20px;
+}
+.auth-link a {
+    color: #0866e8;
+}
+#login-message,
+#signup-message,
+#quiz-message{
+    margin-top: 12px;
+    font-size: 14px;
+}
+
 
 @media (max-width: 850px){
     .hero{
