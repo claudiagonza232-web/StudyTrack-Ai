@@ -419,6 +419,45 @@ a{
     margin: 10px 0 20px;
 }
 
+/* Flashcards */
+.flashcard-header,
+.quiz-header{
+    margin-bottom: 25px;
+}
+.flashcard-header p,
+.quiz-header p{
+    color: #64748b;
+}
+.flashcard-section{
+    text-align: center;
+    margin-top: 25px;
+}
+.flashcard{
+    background: linear-gradient(135deg, #0b2c61, #0866e8);
+    color: white;
+    min-height: 300px;
+    border-radius: 15px;
+    padding: 30px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    margin: 15px 0;
+}
+.flashcard-controls{
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+}
+progress{
+    width: 100%;
+    height: 15px;
+    accent-color: #0866e8;
+}
+
+
+
 @media (max-width: 850px){
     .hero{
         grid-template-columns: 1fr;
