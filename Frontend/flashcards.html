@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StudyTrack-Ai | Flashcards</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+     <header class="navbar">
+        <a href="dashboard.html" class="logo">
+            StudyTrack <span>Ai<span>
+        </a>
+        <nav class="nav-links">
+            <a href="dashboard.html">Dashboard</a>
+            <a href="login.html" id="logout-button" 
+            class="nav-button">Log out</a>
+        </nav>
+     </header>
+
+     <div class="dashboard-layout">
+
+        <!-- Sidebar -->
+         <aside class="sidebar">
+            <h3>Workspace</h3>
+
+            <nav class="sidebar-links">
+                <a href="dashboard.html">Dashboard</a>
+                <a href="flashcards.html" class="active">
+                    Flashcards
+                </a>
+                <a href="quiz.html">AI Quizzes</a>
+                <a href="dashboard.html#progress">
+                    My Progress
+                </a>
+            </nav>
+            </aside>
+
+            <main class="dashboard-content">
+                <section class="flashcard-header">
+
+                    <h1>Flashcards</h1>
+                    <p> 
+                        Review important concepts and 
+                        strengthen your knowledge.
+                    </p>
+                </section>
+
+                <section class="study-set-section">
+                    <label for="study-set">Select a Study Set</label>
+
+                    <select id="study-set">
+                        <option value="">Choose a study set</option>
+                        <option value="database">
+                            Database system (Sample) 
+                        </option>
+                    </select>
+                </section>
+
+                <!-- Flashcards -->
+                <section class="flashcard-section">
+                    <p id="card-counter">Flashcard 1 of 10</p>
+                    <div class="flashcard" id="flashcard">
+                        <p id="card-type">Question</p>
+
+                        <h2 id="card-content">
+                            What is a database system?
+                        </h2>
+
+                        <button types="button" id="flip-card"
+                        class="btn-outline">
+                            Reveal Answer
+                        </button>
+                    </div>
+
+                    <div class="flashcard-conrols">
+
+                        <button type="button" id="previous-card"
+                        class="btn-outline">
+                        Previous Card
+                        </button>
+
+                        <button type="button" id="next-card"
+                        class="btn-primary">
+                        Next
+                        </button>
+                    </div>
+                </section> 
+
+                <!-- Study Progress -->
+                <section class="dashboard-section">
+                    <h2> Study Progress</h2>
+                    <div class="progress-card">
+                        <p id="flashcard-progress">
+                            0 out of 10 flashcard reviewed
+                        </p>
+
+                        <progress id="progress-bar"
+                            value="0" max="10">
+                        </progress>
+                    </div>
+                </section>
+
+            </main> 
+        </div>
+        
+        <script src="script.js"></script>
+
+</body>
+</html>
