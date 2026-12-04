@@ -294,5 +294,51 @@ function displayQuestions() {
     `).join("");
   }
 
+  //quiz results and progress
+
+  if(submitQuiz){
+      submitQuiz.addEventListener("click", function(){
+          let correct = 0;
+          let weakTopics = [];
+          for (let i = 0; i < sampleQuestions.length; i++) {
+              const answer = document.querySelector(
+                `input[name="question-${i}"]:checked`
+              );
+              if(!answer){
+                alert("Please answer all questions.");
+                return;
+              }
+              if (Number(answer.value) === sampleQuestions[i].correctAnswer){
+                correct++;
+              } else {
+                weakTopics.push(sampleQuestions[i].topic);
+              }
+              }
+
+        const score = Math.round(
+            correct / sampleQuestions.length * 100
+        );
+
+        const recommendation = weakTopics.length
+        ? "Review " + weakTopics.join(", ")
+        : "Great job! Try more advanced questions.";
+
+        document.getElementById("quiz-score").textContent = score + "%";
+        document.getElementById("quiz-feedback").textContent =
+         `${correct} out of ${sampleQuestions.length} correct`;
+
+         document.getElementById("weak-topics").textContent = weakTopics.join(", ") || "None";
+         document.getElementById("quiz-recommendations").textContent = recommendation;
+
+         quizResult.hidden = false;
+         submitQuiz.disabled = true;
+
+         sessionStorage.setItem("quizCount", Number(sessionStorage.getItem("quizCount") || 0) + 1);
+         sessionStorage.setItem("totalScore", Number(sessionStorage.getItem("totalScore") || 0) + score);
+         sessionStorage.setItem("studyRecommendations", recommendation);
+    });
+}
+        
+
 
 
