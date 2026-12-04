@@ -212,7 +212,7 @@ if(studySetCount){
     studySetCount.textContent = "1";
 }
 if (quizCount){
-    quizCount.textContent = sessionStorage.getItem("demoQuizCount") || "0";
+    quizCount.textContent = sessionStorage.getItem("quizCount") || "0";
 }
 if(averageScore){
     const completedQuizzes = Number(sessionStorage.getItem("quizCount")|| 0); 
@@ -234,3 +234,24 @@ if (aiRecommendation) {
     }
 }
 
+// Sample quiz questions 
+const sampleQuizQuestions = [
+    {
+        question: "What does SQL stand for?",
+        options: ["Structured Query Language", "Simple Query Language", "Structured Question Language", "Simple Question Language"],
+        correctAnswer: 0,
+        topic: "SQL"
+    },
+    {
+        question: "What uniquely identifies a record?",
+        options: ["Foreign Key", "Primary Key", "Unique Key", "Composite Key"],
+        correctAnswer: 1,
+        topic: "Primary Key"
+    },
+    {
+        question: "Which command retrives data?",
+        options:["Delete", "UPDATE", "SELECT"],
+        correctAnswer: 2,
+        topic: "SQL Command"    
+    }
+];
