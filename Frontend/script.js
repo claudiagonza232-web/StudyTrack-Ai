@@ -38,6 +38,7 @@ const cardType = document.getElementById("card-type");
 const cardCounter = document.getElementById("card-counter");
 const flipButton = document.getElementById("flip-card");
 const previousButton = document.getElementById("previous-card");
+const progressBar = document.getElementById("progress-bar");
 const nextButton = document.getElementById("next-card");
 const flashcardProgress = document.getElementById("flashcard-progress");
 const studySet = document.getElementById("study-set");
@@ -159,7 +160,7 @@ if(signupForm){
         signupMessage.style.color = "#0866e8";
     });
 }
-\
+
 //=============================
 //Login Functionality
 //=============================
@@ -278,9 +279,9 @@ if(quizForm){
 }
 function displayQuestions() {
     document.getElementById("question-counter").textContent =
-    `Total Questions: ${sampleQuestions.length}`;
+    `Total Questions: ${sampleQuizQuestions.length}`;
 
-    quizQuestion.innerHTML = sampleQuestions.map((q, i) => `
+    quizQuestion.innerHTML = sampleQuizQuestions.map((q, i) => `
          <div class="question-card">
              <h3>${i + 1}. ${q.question}</h3>
 
@@ -300,7 +301,7 @@ function displayQuestions() {
       submitQuiz.addEventListener("click", function(){
           let correct = 0;
           let weakTopics = [];
-          for (let i = 0; i < sampleQuestions.length; i++) {
+          for (let i = 0; i < sampleQuizQuestions.length; i++) {
               const answer = document.querySelector(
                 `input[name="question-${i}"]:checked`
               );
@@ -308,15 +309,15 @@ function displayQuestions() {
                 alert("Please answer all questions.");
                 return;
               }
-              if (Number(answer.value) === sampleQuestions[i].correctAnswer){
+              if (Number(answer.value) === sampleQuizQuestions[i].correctAnswer){
                 correct++;
               } else {
-                weakTopics.push(sampleQuestions[i].topic);
+                weakTopics.push(sampleQuizQuestions[i].topic);
               }
               }
 
         const score = Math.round(
-            correct / sampleQuestions.length * 100
+            correct / sampleQuizQuestions.length * 100
         );
 
         const recommendation = weakTopics.length
@@ -325,7 +326,7 @@ function displayQuestions() {
 
         document.getElementById("quiz-score").textContent = score + "%";
         document.getElementById("quiz-feedback").textContent =
-         `${correct} out of ${sampleQuestions.length} correct`;
+         `${correct} out of ${sampleQuizQuestions.length} correct`;
 
          document.getElementById("weak-topics").textContent = weakTopics.join(", ") || "None";
          document.getElementById("quiz-recommendations").textContent = recommendation;
@@ -335,7 +336,7 @@ function displayQuestions() {
 
          sessionStorage.setItem("quizCount", Number(sessionStorage.getItem("quizCount") || 0) + 1);
          sessionStorage.setItem("totalScore", Number(sessionStorage.getItem("totalScore") || 0) + score);
-         sessionStorage.setItem("studyRecommendations", recommendation);
+         sessionStorage.setItem("studyRecommendation", recommendation);
     });
 }
 
