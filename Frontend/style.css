@@ -330,6 +330,94 @@ a{
     font-size: 14px;
 }
 
+/* Dashboard */
+.dashboard-layout{
+    display: flex;
+    min-height: 90vh;
+}
+.sidebar{
+    width: 230px;
+    flex-shrink: 0;
+    background: #0b1f3a;
+    color: white;
+    padding: 20px;
+}
+.sidebar-links{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 20px;
+}
+.sidebar-links a{
+    color: white;
+    padding: 12px;
+    margin-top: 20px;
+}
+.sidebar-links a:hover,
+.sidebar-links .active{
+    background: #0866e8;
+}
+
+.dashboard-content{
+    flex:1;
+    min-width: 0;
+    padding: 35px;
+}
+.welcome-banner{
+    background: linear-gradient(135deg, #0b1f3a, #0866e8);
+    color: white;
+    padding: 35px;
+    border-radius: 15px;
+    margin-bottom: 25px;
+}
+.welcome-banner p{
+    margin: 10px 0 20px;
+}
+
+.stats-grid,
+.study-grid{
+    display: grid;
+    gap: 20px;
+}
+.study-grid{
+    grid-template-columns: repeat(2, 1fr);
+}
+
+.stat-card,
+.study-card,
+.progress-card,
+.quiz-generator,
+.question-card,
+.study-set-section{
+    background: white;
+    padding: 25px;
+    border: 1px solid #dce7f5;
+    border-radius: 12px;
+}
+.stat-card h2{
+    color: #0866e8;
+    font-size: 32px;
+}
+.stat-card p,
+.study-card p,
+.progress-card p{
+    color: #64748b;
+}
+
+.dashboard-section{
+    margin-top: 30px;
+}
+
+.dashboard-section h2{
+    margin-bottom: 15px;
+}
+
+.study-icon{
+    font-size: 30px;
+}
+.study-card p{
+    margin: 10px 0 20px;
+}
 
 @media (max-width: 850px){
     .hero{
