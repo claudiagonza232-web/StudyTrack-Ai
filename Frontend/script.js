@@ -255,3 +255,44 @@ const sampleQuizQuestions = [
         topic: "SQL Command"    
     }
 ];
+
+// Quiz Functionality
+const quizForm = document.getElementById("quiz-form");
+const quizSection = document.getElementById("quiz-section");
+const quizQuestion = document.getElementById("quiz-questions");
+const quizResult = document.getElementById("quiz-results");
+const submitQuiz = document.getElementById("submit-quiz");
+const retryQuiz = document.getElementById("retry-quiz");
+
+if(quizForm){
+    quizForm.addEventListener("submit", function(event){
+        event.preventDefault();
+       quizSection.hidden = false;
+       quizResult.hidden = true;
+       submitQuiz.disabled = false;
+       
+       document.getElementById("quiz-message").textContent = "Demo mode: 3 sample questions.";
+
+       displayQuestions();
+    });
+}
+function displayQuestions() {
+    document.getElementById("question-counter").textContent =
+    `Total Questions: ${sampleQuestions.length}`;
+
+    quizQuestion.innerHTML = sampleQuestions.map((q, i) => `
+         <div class="question-card">
+             <h3>${i + 1}. ${q.question}</h3>
+
+             ${q.options.map((option, j) => `
+                 <label class="answer-option">
+                     <input type="radio" name="question-${i}" value="${j}">
+                     ${option}
+                 </label>
+             `).join("")}
+         </div>
+    `).join("");
+  }
+
+
+
