@@ -456,7 +456,56 @@ progress{
     accent-color: #0866e8;
 }
 
+/* AI QUIZ */
+.quiz-generator h2{
+    margin-bottom: 20px;
+}
+.quiz-section,
+.quiz-results{
+    margin-top: 30px;
+}
 
+.question-card,
+.quiz-results .question-card{
+    margin: 15px 0;
+}
+.answer-option{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    margin-top: 10px;
+    background: #f5f8fd;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.answer-option:hover{
+    background: #eaf4ff; 
+}
+.answer-option input{
+    accent-color:#0866e8;
+}
+#quiz-score{
+    color: #0866e8;
+    font-size: 40px;
+}
+
+button{
+    cursor: pointer;
+    font: inherit;
+}
+button.btn-primary{
+    border: none;
+} 
+button:disabled{
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+[hidden]{
+    display: none !important;
+}
+
+/* Responsive Design */
 
 @media (max-width: 850px){
     .hero{
