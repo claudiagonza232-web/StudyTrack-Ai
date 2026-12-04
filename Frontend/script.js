@@ -199,8 +199,8 @@ if(loginForm){
 
 const studentName = document.getElementById("student-name");
 const studySetCount = document.getElementById("study-set-count");
-const quizCount = document.getElementById("quiz-count");
-const averageScore = document.getElementById("average-score");
+const quizCount = document.getElementById("quiz-taken-count");
+const averageScore = document.getElementById("progress-count");
 const aiRecommendation = document.getElementById("ai-recommendation");
 
 if(studentName){
@@ -263,7 +263,7 @@ const quizSection = document.getElementById("quiz-section");
 const quizQuestion = document.getElementById("quiz-questions");
 const quizResult = document.getElementById("quiz-results");
 const submitQuiz = document.getElementById("submit-quiz");
-const retryQuiz = document.getElementById("retry-quiz");
+const retryQuiz = document.getElementById("retake-quiz");
 
 if(quizForm){
     quizForm.addEventListener("submit", function(event){
@@ -328,7 +328,7 @@ function displayQuestions() {
         document.getElementById("quiz-feedback").textContent =
          `${correct} out of ${sampleQuizQuestions.length} correct`;
 
-         document.getElementById("weak-topics").textContent = weakTopics.join(", ") || "None";
+         document.getElementById("topics-to-improve").textContent = weakTopics.join(", ") || "None";
          document.getElementById("quiz-recommendations").textContent = recommendation;
 
          quizResult.hidden = false;
