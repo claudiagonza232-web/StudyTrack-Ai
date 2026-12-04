@@ -338,6 +338,26 @@ function displayQuestions() {
          sessionStorage.setItem("studyRecommendations", recommendation);
     });
 }
+
+//Retry
+if(retryQuiz){
+    retryQuiz.addEventListener("click", function(){
+        quizResult.hidden = true; 
+        submitQuiz.disabled = false;
+        displayQuestions();
+    });
+}
+
+//logout 
+
+const logoutButton = document.getElementById("logout-button");
+if(logoutButton){
+    logoutButton.addEventListener("click", function(event){
+        event.preventDefault();
+        sessionStorage.clear();
+        window.location.href = "login.html";
+    });
+}
         
 
 
