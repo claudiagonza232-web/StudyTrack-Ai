@@ -4,6 +4,10 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 
+// Packages for keeping students logged in
+const session = require('express-session');
+const MongoStore = require('connect-mongo').default;
+
 // Import signup routes
 const authRoutes = require('./routes/auth');
 
@@ -18,6 +22,24 @@ app.use(express.json());
 
 // Read information from HTML forms
 app.use(express.urlencoded({ extended: false }));
+
+// Student Login Session 
+app.use(session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    store: MongoStore.create({
+        mongoUrl: process.env.MONGO_URI,
+        dbName: process.env.DB_NAME || 'studytrack',
+        collectionName: 'sessions',
+    }),
+
+    cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: 1000 * 60 * 60 * 24
+    }
+}));
 
 // Connect signup routes
 app.use('/api/auth', authRoutes);
