@@ -124,7 +124,7 @@ if(cardContent){
 
 const signupForm = document.getElementById("signup-form");
 if(signupForm){
-    signupForm.addEventListener("submit", function (event) {
+    signupForm.addEventListener("submit", async function (event) {
         event.preventDefault();
 
         const username = 
@@ -144,11 +144,11 @@ if(signupForm){
             signupMessage.style.color = "red";
             return;
         }
-        if (password.length < 6){
-            signupMessage.textContent = "Password must be at least 6 characters long.";
-            signupMessage.style.color = "red";
-            return;
-        }
+        if (password.length < 8 || password.length > 72) {
+    signupMessage.textContent = "Password must be between 8 and 72 characters.";
+    signupMessage.style.color = "red";
+    return;
+}
         if (password !== confirmPassword){
             signupMessage.textContent = "Passwords do not match.";
             signupMessage.style.color = "red";
@@ -156,8 +156,32 @@ if(signupForm){
         }
         //Backend signup intergration goes here 
 
-        signupMessage.textContent = "Validation successful. Account registration is not connected yet";
-        signupMessage.style.color = "#0866e8";
+        try {
+    const response = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        credentials: "include",
+        body: JSON.stringify({
+            username,
+            email,
+            password
+        })
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+        window.location.href = "login.html";
+    } else {
+        signupMessage.textContent = data.message;
+        signupMessage.style.color = "red";
+    }
+} catch (error) {
+    signupMessage.textContent = "Unable to connect to the server.";
+    signupMessage.style.color = "red";
+}
     });
 }
 
@@ -167,7 +191,7 @@ if(signupForm){
 
 const loginForm = document.getElementById("login-form");
 if(loginForm){
-    loginForm.addEventListener("submit", function (event) {
+    loginForm.addEventListener("submit", async function (event) {
         event.preventDefault();
 
         const username = document.getElementById("username").value.trim();
@@ -180,16 +204,33 @@ if(loginForm){
             loginMessage.style.color = "red";
             return;
         }
-       // Temp demonstration account
-       // Replace with backend authentication before deployment
 
-       if(username === "test" && password === "test"){
-           sessionStorage.setItem("demoUsername", username);
-           window.location.href = "dashboard.html";
-       }else{
-        loginMessage.textContent = "Demo account only. Real authentication is not connected yet.";
+try {
+    const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        credentials: "include",
+        body: JSON.stringify({
+            username,
+            password
+        })
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+        window.location.href = "dashboard.html";
+    } else {
+        loginMessage.textContent = data.message || "Login failed.";
         loginMessage.style.color = "red";
-       }
+    }
+} catch (error) {
+    loginMessage.textContent = "Unable to connect to the server.";
+    loginMessage.style.color = "red";
+}
+     
     });
 }
 
@@ -199,13 +240,35 @@ if(loginForm){
 
 const studentName = document.getElementById("student-name");
 const studySetCount = document.getElementById("study-set-count");
-const quizCount = document.getElementById("quiz-taken-count");
+const quizCount = document.getElementById("quizzes-taken-count");
 const averageScore = document.getElementById("progress-count");
 const aiRecommendation = document.getElementById("ai-recommendation");
 
-if(studentName){
-    const savedUsername = sessionStorage.getItem("demoUsername");
-    studentName.textContent = savedUsername || "Student";
+async function checkAuthentication() {
+    try {
+        const response = await fetch("/api/auth/me", {
+            method: "GET",
+            credentials: "include"
+        });
+
+        if (!response.ok) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        const data = await response.json();
+
+        if (studentName) {
+            studentName.textContent = data.user.username;
+        }
+
+    } catch (error) {
+        window.location.href = "login.html";
+    }
+}
+
+if (studentName || cardContent || document.getElementById("quiz-form")) {
+    checkAuthentication();
 }
 
 if(studySetCount){
@@ -351,12 +414,29 @@ if(retryQuiz){
 
 //logout 
 
+// Logout Functionality
+
 const logoutButton = document.getElementById("logout-button");
-if(logoutButton){
-    logoutButton.addEventListener("click", function(event){
+
+if (logoutButton) {
+    logoutButton.addEventListener("click", async function(event) {
         event.preventDefault();
-        sessionStorage.clear();
-        window.location.href = "login.html";
+
+        try {
+            const response = await fetch("/api/auth/logout", {
+                method: "POST",
+                credentials: "include"
+            });
+
+            if (response.ok) {
+                sessionStorage.clear();
+                window.location.href = "login.html";
+            } else {
+                alert("Logout failed. Please try again.");
+            }
+        } catch (error) {
+            alert("Unable to connect to the server.");
+        }
     });
 }
         
