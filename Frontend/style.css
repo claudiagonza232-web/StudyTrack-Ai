@@ -314,7 +314,7 @@ a{
     border-radius: 8px;
     font: inherit;
 }
-.auth-buitton:hover{
+.auth-button:hover{
     background: #004db8;
 }
 .auth-link{
@@ -466,7 +466,7 @@ progress{
 }
 
 .question-card,
-.quiz-results .question-card{
+.quiz-results .progress-card{
     margin: 15px 0;
 }
 .answer-option{
@@ -504,6 +504,19 @@ button:disabled{
 [hidden]{
     display: none !important;
 }
+
+.auth-button{
+    width: 100%;
+    padding: 12px;
+    background: #0866e8;
+    color: white;
+    border: none;
+    border-radius: 8px;
+}
+.stats-grid{
+    grid-template-columns: repeat(3, 1fr);
+}
+    
 
 /* Responsive Design */
 
