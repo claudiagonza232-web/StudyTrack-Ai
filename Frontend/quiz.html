@@ -7,71 +7,113 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Navigation -->
-     <header class="navbar">
-        <a href="dashboard.html" class="logo">
-            StudyTrack 📘 <span>AI</span>
-        </a>
+<!-- Navigation -->
+<header class="navbar">
+    <a href="dashboard.html" class="logo">
+        StudyTrack 📘 <span>AI</span>
+    </a>
 
-        <nav class="nav-links">
+    <nav class="nav-links">
+        <a href="dashboard.html">Dashboard</a>
+        <a href="login.html" id="logout-button"
+           class="nav-button">Log out</a>
+    </nav>
+</header>
+
+<div class="dashboard-layout">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <h3>Workspace</h3>
+
+        <nav class="sidebar-links">
             <a href="dashboard.html">Dashboard</a>
-            <a href="login.html" id="logout-button" 
-            class="nav-button">Log out</a>
+            <a href="flashcards.html">
+                Flashcards
+            </a>
+            <a href="quiz.html" class="active">AI Quizzes</a>
+            <a href="dashboard.html#progress">
+                My Progress
+            </a>
         </nav>
-     </header>
+    </aside>
+    <!-- Quiz Content -->
+    <main class="dashboard-content">
+        <section class="quiz-header">
+            <h1> AI Practice Quizzes</h1>
 
-     <div class="dashboard-layout">
+            <p>
+                Test your knowledge and improve your understanding with
+                AI-generated questions.
+            </p>
+        </section>
 
-        <!-- Sidebar -->
-         <aside class="sidebar">
-            <h3>Workspace</h3>
-
-            <nav class="sidebar-links">
-                <a href="dashboard.html">Dashboard</a>
-                <a href="flashcards.html">
-                    Flashcards
-                </a>
-                <a href="quiz.html" class="active">AI Quizzes</a>
-                <a href="dashboard.html#progress">
-                    My Progress
-                </a>
-            </nav>
-        </aside>
-        <!-- Quiz Content -->
-         <main class="dashboard-content">
-            <section class="quiz-header">
-                <h1> AI Practice Quizzes</h1>
-
-                <p>
-                    Test your knowledge and improve your understanding with
-                    AI-generated questions.
-                </p>
-            </section>
-
-            <!-- Generate Quiz -->
-             <section class="quiz-generator">
-                <h2>Create a Practice Quiz</h2>
-
-                <form id="quiz-form">
-                    <div class="form-group">
-                        <label for="study-topic">
-                            Study Topic:
-                            </label>
-                    <input type="text" id="study-topic"
-                    placeholder="Example: Database Systems"
-                    required>
-                        
+        <!-- Personal Gemini API key settings -->
+        <section class="api-key-settings" aria-labelledby="api-key-heading">
+            <div class="api-key-settings-heading">
+                <div>
+                    <h2 id="api-key-heading">Gemini API Key</h2>
+                    <p>Use your own Google Gemini API key for AI quiz generation and personalized feedback.</p>
                 </div>
-                
+                <span id="gemini-key-status" class="key-status">No personal key saved</span>
+            </div>
+
+            <form id="gemini-key-form">
+                <div class="form-group">
+                    <label for="gemini-api-key">Your Google Gemini API key</label>
+                    <input
+                            type="password"
+                            id="gemini-api-key"
+                            name="geminiApiKey"
+                            placeholder="Paste your Gemini API key"
+                            autocomplete="off"
+                            spellcheck="false"
+                            maxlength="512"
+                    >
+                </div>
+
+                <div class="api-key-actions">
+                    <button type="submit" class="btn-primary">Save key for this session</button>
+                    <button type="button" id="remove-gemini-key" class="btn-outline">Remove saved key</button>
+                </div>
+                <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
+            </form>
+
+            <p class="api-key-notice">
+                Your key is kept in this browser tab's session storage and sent to the StudyTrack server only when you use an AI feature.
+                It is not saved in your StudyTrack account or MongoDB. It is cleared when you log out or close the tab.
+                Only enter your key on a StudyTrack deployment you trust, and use HTTPS when the app is hosted online.
+                A server-configured key can be used when you do not enter a personal key.
+                Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.
+            </p>
+        </section>
+
+        <!-- Generate Quiz -->
+        <section class="quiz-generator">
+            <h2>Create a Practice Quiz</h2>
+
+            <form id="quiz-form">
+                <div class="form-group">
+                    <label for="study-topic">
+                        Study Topic:
+                    </label>
+                    <input type="text" id="study-topic"
+                           placeholder="Example: Database Systems"
+                           required>
+
+                </div>
+
                 <div class="form-group">
                     <label for="study-material">
                         Study Material
                     </label>
 
-                    <textarea id="study-material" 
-                           rows="6" 
-                       placeholder="Enter your notes or study material here..." 
-                       required></textarea>
+                    <textarea id="study-material"
+                              rows="6"
+                              placeholder="Enter your notes or study material here..."
+                              maxlength="15000"
+                              required></textarea>
+                    <small>Use at least 20 characters. Gemini will create questions based on these notes.</small>
                 </div>
 
                 <div class="form-group">
@@ -79,7 +121,7 @@
                         Number of Questions
                     </label>
 
-                    <select id="question-count"> 
+                    <select id="question-count">
                         <option value="5">5</option>
                         <option value="10">10</option>
                         <option value="15">15</option>
@@ -103,12 +145,12 @@
 
                 <p id="quiz-message" role="status"></p>
 
-                </form>
-            </section>
+            </form>
+        </section>
 
-            <!-- Quiz Questions -->
-             <section id="quiz-section"
-             class="quiz-section" hidden>
+        <!-- Quiz Questions -->
+        <section id="quiz-section"
+                 class="quiz-section" hidden>
             <h2> Practice Questions</h2>
 
             <p id="question-counter"></p>
@@ -116,43 +158,48 @@
             <button type="button" id="submit-quiz" class="btn-primary">
                 Submit Quiz
             </button>
-            
-            </section>
 
-            <!-- Quiz Results -->
-             <section id="quiz-results" class="quiz-results" hidden>
+        </section>
 
-                <h2>Quiz Results</h2>
-                <div class="progress-card">
-                    <h3>Your Score</h3>
+        <!-- Quiz Results -->
+        <section id="quiz-results" class="quiz-results" hidden>
 
-                    <h2 id="quiz-score"></h2>
-                    <p id="quiz-feedback"></p>
-                </div>
+            <h2>Quiz Results</h2>
+            <div class="progress-card">
+                <h3>Your Score</h3>
 
-                <div class="progress-card">
-                    <h3>Topics to Improve</h3>
-                    <p id="topics-to-improve"></p>
-                    </div>
+                <h2 id="quiz-score"></h2>
+                <p id="quiz-feedback"></p>
+            </div>
 
-                    <div class="progress-card">
-                        <h3>AI Study Recommendations</h3>
-                        <p id="quiz-recommendations"></p>
-                    </div>
+            <div class="progress-card">
+                <h3>Topics to Improve</h3>
+                <p id="topics-to-improve"></p>
+            </div>
 
-                    <button type="button" id="retake-quiz" 
+            <div class="progress-card">
+                <h3>AI Study Recommendations</h3>
+                <p id="quiz-recommendations"></p>
+            </div>
+
+            <div class="dashboard-section">
+                <h3>Answer Review</h3>
+                <div id="quiz-answer-review"></div>
+            </div>
+
+            <button type="button" id="retake-quiz"
                     class="btn-primary">
-                        Retake Quiz
-                    </button>   
+                Retake Quiz
+            </button>
 
-                    <a href="dashboard.html" class="btn-primary">
-                        Back to Dashboard
-                    </a>
-                </section>
-         </main>
+            <a href="dashboard.html" class="btn-primary">
+                Back to Dashboard
+            </a>
+        </section>
+    </main>
 
 
-     </div>
-        <script src="script.js"></script>
+</div>
+<script src="script.js"></script>
 </body>
 </html>

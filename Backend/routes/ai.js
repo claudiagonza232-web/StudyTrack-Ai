@@ -1,0 +1,316 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const { rateLimit } = require('express-rate-limit');
+
+const Quiz = require('../models/Quiz');
+const {
+    GeminiServiceError,
+    generateQuiz,
+    generateQuizFeedback
+} = require('../../../../Downloads/StudyTrack-Ai-AI-Key-Input/StudyTrack-Ai/Backend/services/geminiService');
+const {
+    validateQuizGenerationRequest,
+    validateAnswerSubmission
+} = require('../../../../Downloads/StudyTrack-Ai-AI-Key-Input/StudyTrack-Ai/Backend/utils/aiValidation');
+
+const router = express.Router();
+
+// AI requests consume an external API quota, so limit repeated calls per IP.
+const generationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 8,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: 'Too many quiz generations. Please wait 15 minutes before trying again.'
+    }
+});
+
+const submissionLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: 'Too many quiz submissions. Please wait a moment before trying again.'
+    }
+});
+
+function requireLogin(req, res, next) {
+    if (!req.session || !req.session.userId) {
+        return res.status(401).json({
+            success: false,
+            message: 'Please log in before using AI study tools.'
+        });
+    }
+
+    return next();
+}
+
+/**
+ * Read a student's Gemini key from the request header.
+ * The key is passed directly to the Gemini service and is not written to the
+ * session, database, application logs, or response body. A server-level key
+ * in GEMINI_API_KEY remains the fallback when no personal key is supplied.
+ */
+function getRequestGeminiApiKey(req, res) {
+    const rawKey = req.get('x-gemini-api-key');
+    if (rawKey === undefined) return undefined;
+
+    const apiKey = rawKey.trim();
+    if (!apiKey) return undefined;
+
+    if (apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
+        res.status(400).json({
+            success: false,
+            message: 'The Gemini API key format is invalid.'
+        });
+        return null;
+    }
+
+    return apiKey;
+}
+
+function sendAiError(res, error) {
+    if (error instanceof GeminiServiceError) {
+        return res.status(error.statusCode).json({
+            success: false,
+            code: error.code,
+            message: error.message
+        });
+    }
+
+    console.error('AI route error:', error);
+    return res.status(500).json({
+        success: false,
+        message: 'Something went wrong while processing your AI request.'
+    });
+}
+
+function toPublicQuiz(quiz) {
+    return {
+        id: quiz._id.toString(),
+        title: quiz.title,
+        topic: quiz.topic,
+        difficulty: quiz.difficulty,
+        questionCount: quiz.questions.length,
+        questions: quiz.questions.map((question) => ({
+            id: question._id.toString(),
+            question: question.question,
+            options: question.options,
+            topic: question.topic
+        }))
+    };
+}
+
+function safeFeedbackText(value, fallback) {
+    if (typeof value !== 'string') return fallback;
+    const cleaned = value.trim();
+    return cleaned ? cleaned.slice(0, 1200) : fallback;
+}
+
+function safeStringArray(value, fallback, maxItems = 5) {
+    if (!Array.isArray(value)) return fallback;
+
+    const cleaned = value
+        .filter((item) => typeof item === 'string' && item.trim())
+        .map((item) => item.trim().slice(0, 240))
+        .slice(0, maxItems);
+
+    return cleaned.length ? cleaned : fallback;
+}
+
+/**
+ * POST /api/ai/quizzes/generate
+ * Body: { topic, studyMaterial, questionCount, difficulty }
+ * The answer key is stored in MongoDB and is not returned to the browser.
+ */
+router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, res) => {
+    const validation = validateQuizGenerationRequest(req.body);
+
+    if (!validation.valid) {
+        return res.status(400).json({
+            success: false,
+            message: validation.message
+        });
+    }
+
+    const apiKey = getRequestGeminiApiKey(req, res);
+    if (apiKey === null) return;
+
+    try {
+        const { topic, studyMaterial, questionCount, difficulty } = validation.value;
+        const generated = await generateQuiz({
+            topic,
+            studyMaterial,
+            questionCount,
+            difficulty,
+            apiKey
+        });
+
+        const quiz = await Quiz.create({
+            userId: req.session.userId,
+            title: generated.title,
+            topic,
+            difficulty,
+            questions: generated.questions
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: 'Your AI practice quiz is ready.',
+            quiz: toPublicQuiz(quiz)
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+/**
+ * POST /api/ai/quizzes/:quizId/submit
+ * Body: { answers: [{ questionId, selectedOption }] }
+ * Grading is performed on the server so the correct answers are not exposed
+ * to the browser until the student submits the quiz.
+ */
+router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.quizId)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid quiz ID.'
+        });
+    }
+
+    const apiKey = getRequestGeminiApiKey(req, res);
+    if (apiKey === null) return;
+
+    try {
+        const quiz = await Quiz.findOne({
+            _id: req.params.quizId,
+            userId: req.session.userId
+        });
+
+        if (!quiz) {
+            return res.status(404).json({
+                success: false,
+                message: 'Quiz not found.'
+            });
+        }
+
+        const answers = req.body?.answers;
+        const validation = validateAnswerSubmission(answers, quiz.questions);
+
+        if (!validation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: validation.message
+            });
+        }
+
+        const answerByQuestionId = new Map(
+            answers.map((answer) => [String(answer.questionId), answer.selectedOption])
+        );
+
+        let correctCount = 0;
+        const missedTopics = new Set();
+
+        const questionResults = quiz.questions.map((question) => {
+            const questionId = question._id.toString();
+            const selectedOption = answerByQuestionId.get(questionId);
+            const isCorrect = selectedOption === question.correctAnswer;
+
+            if (isCorrect) {
+                correctCount += 1;
+            } else {
+                missedTopics.add(question.topic);
+            }
+
+            return {
+                questionId,
+                question: question.question,
+                options: question.options,
+                selectedOption,
+                correctOption: question.correctAnswer,
+                isCorrect,
+                explanation: question.explanation,
+                topic: question.topic
+            };
+        });
+
+        const totalQuestions = quiz.questions.length;
+        const score = Math.round((correctCount / totalQuestions) * 100);
+        const weakTopics = [...missedTopics];
+
+        let overallFeedback = score === 100
+            ? 'Excellent work. You answered every question correctly. Try applying these concepts in a more challenging exercise.'
+            : `You answered ${correctCount} of ${totalQuestions} questions correctly. Review the topics listed below and try another practice quiz.`;
+        let topicsToImprove = weakTopics;
+        let recommendations = weakTopics.length
+            ? weakTopics.map((topic) => `Review your notes on ${topic}, then explain the concept in your own words.`)
+            : ['Try a more challenging quiz or apply the concepts in a small project.'];
+
+        // A grading result is still returned even if the optional AI feedback call fails.
+        try {
+            const feedback = await generateQuizFeedback({
+                topic: quiz.topic,
+                difficulty: quiz.difficulty,
+                score,
+                totalQuestions,
+                weakTopics,
+                questionReview: questionResults.map((result) => ({
+                    question: result.question,
+                    topic: result.topic,
+                    selectedAnswer: result.options[result.selectedOption],
+                    correctAnswer: result.options[result.correctOption],
+                    isCorrect: result.isCorrect,
+                    explanation: result.explanation
+                })),
+                apiKey
+            });
+
+            overallFeedback = safeFeedbackText(feedback?.overallFeedback, overallFeedback);
+
+            // Only allow the AI to name topics the student actually missed.
+            const allowedTopics = new Set(weakTopics.map((topic) => topic.toLowerCase()));
+            const aiTopics = safeStringArray(feedback?.topicsToImprove, [], 5)
+                .filter((topic) => allowedTopics.has(topic.toLowerCase()));
+            topicsToImprove = weakTopics.length ? (aiTopics.length ? aiTopics : weakTopics) : [];
+            recommendations = safeStringArray(feedback?.recommendations, recommendations, 4);
+        } catch (feedbackError) {
+            console.warn('AI feedback generation failed; returning calculated quiz results:', feedbackError.message);
+        }
+
+        quiz.attempts.push({
+            answers: answers.map((answer) => ({
+                questionId: answer.questionId,
+                selectedOption: answer.selectedOption
+            })),
+            correctCount,
+            score,
+            overallFeedback,
+            topicsToImprove,
+            recommendations
+        });
+
+        await quiz.save();
+
+        return res.status(200).json({
+            success: true,
+            result: {
+                quizId: quiz._id.toString(),
+                score,
+                correctCount,
+                totalQuestions,
+                overallFeedback,
+                topicsToImprove,
+                recommendations,
+                questionResults
+            }
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+module.exports = router;
