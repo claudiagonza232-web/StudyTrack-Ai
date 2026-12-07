@@ -7,11 +7,11 @@ const {
     GeminiServiceError,
     generateQuiz,
     generateQuizFeedback
-} = require('../../../../Downloads/StudyTrack-Ai-AI-Key-Input/StudyTrack-Ai/Backend/services/geminiService');
+} = require('../services/geminiService');
 const {
     validateQuizGenerationRequest,
     validateAnswerSubmission
-} = require('../../../../Downloads/StudyTrack-Ai-AI-Key-Input/StudyTrack-Ai/Backend/utils/aiValidation');
+} = require('../utils/aiValidation');
 
 const router = express.Router();
 
@@ -82,7 +82,7 @@ function sendAiError(res, error) {
         });
     }
 
-    console.error('AI route error:', error);
+    console.error('AI route error:', error?.name || 'UnknownError');
     return res.status(500).json({
         success: false,
         message: 'Something went wrong while processing your AI request.'
@@ -256,6 +256,7 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
                 topic: quiz.topic,
                 difficulty: quiz.difficulty,
                 score,
+                correctCount,
                 totalQuestions,
                 weakTopics,
                 questionReview: questionResults.map((result) => ({
@@ -278,7 +279,7 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
             topicsToImprove = weakTopics.length ? (aiTopics.length ? aiTopics : weakTopics) : [];
             recommendations = safeStringArray(feedback?.recommendations, recommendations, 4);
         } catch (feedbackError) {
-            console.warn('AI feedback generation failed; returning calculated quiz results:', feedbackError.message);
+            console.warn('AI feedback generation failed; returning calculated quiz results:', feedbackError?.code || feedbackError?.name || 'UnknownError');
         }
 
         quiz.attempts.push({
