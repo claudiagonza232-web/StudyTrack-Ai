@@ -236,32 +236,35 @@ async function generateJson({
     }
 }
 
-// Gemini Schema enum values are uppercase (OBJECT, STRING, ARRAY, INTEGER).
-// Do not change these to lowercase JSON Schema types in this REST request.
+// responseJsonSchema uses standard JSON Schema type names (lowercase).
+// Keep server-side validation below because schema enforcement is not a substitute
+// for checking the returned data before storing or using it.
 const quizSchema = {
-    type: 'OBJECT',
+    type: 'object',
+    additionalProperties: false,
     properties: {
-        title: { type: 'STRING' },
+        title: { type: 'string' },
         questions: {
-            type: 'ARRAY',
+            type: 'array',
             minItems: 1,
             items: {
-                type: 'OBJECT',
+                type: 'object',
+                additionalProperties: false,
                 properties: {
-                    question: { type: 'STRING' },
+                    question: { type: 'string' },
                     options: {
-                        type: 'ARRAY',
+                        type: 'array',
                         minItems: 4,
                         maxItems: 4,
-                        items: { type: 'STRING' }
+                        items: { type: 'string' }
                     },
                     correctAnswer: {
-                        type: 'INTEGER',
+                        type: 'integer',
                         minimum: 0,
                         maximum: 3
                     },
-                    explanation: { type: 'STRING' },
-                    topic: { type: 'STRING' }
+                    explanation: { type: 'string' },
+                    topic: { type: 'string' }
                 },
                 required: ['question', 'options', 'correctAnswer', 'explanation', 'topic'],
                 propertyOrdering: ['question', 'options', 'correctAnswer', 'explanation', 'topic']
@@ -273,17 +276,18 @@ const quizSchema = {
 };
 
 const feedbackSchema = {
-    type: 'OBJECT',
+    type: 'object',
+    additionalProperties: false,
     properties: {
-        overallFeedback: { type: 'STRING' },
+        overallFeedback: { type: 'string' },
         topicsToImprove: {
-            type: 'ARRAY',
-            items: { type: 'STRING' }
+            type: 'array',
+            items: { type: 'string' }
         },
         recommendations: {
-            type: 'ARRAY',
+            type: 'array',
             minItems: 1,
-            items: { type: 'STRING' }
+            items: { type: 'string' }
         }
     },
     required: ['overallFeedback', 'topicsToImprove', 'recommendations'],

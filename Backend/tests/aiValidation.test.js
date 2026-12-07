@@ -182,8 +182,12 @@ test('Gemini service sends the documented REST structured JSON configuration', a
 
         const requestBody = JSON.parse(capturedRequest.options.body);
         assert.equal(requestBody.generationConfig.responseMimeType, 'application/json');
-        assert.equal(requestBody.generationConfig.responseJsonSchema.type, 'OBJECT');
-        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.type, 'ARRAY');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.type, 'object');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.type, 'array');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.additionalProperties, false);
+        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.type, 'object');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.properties.options.type, 'array');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.properties.correctAnswer.type, 'integer');
         assert.equal(requestBody.generationConfig.temperature, undefined);
         assert.equal(requestBody.contents[0].role, 'user');
     } finally {
