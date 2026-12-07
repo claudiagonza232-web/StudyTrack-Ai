@@ -43,7 +43,7 @@ const nextButton = document.getElementById("next-card");
 const flashcardProgress = document.getElementById("flashcard-progress");
 const studySet = document.getElementById("study-set");
 
-//Flashcard Functionality 
+//Flashcard Functionality
 if(cardContent){
     function displayCard(){
         showingAnswer = false;
@@ -98,7 +98,7 @@ if(cardContent){
         flashcardProgress.textContent =
             `${reviewedCards.size} out of ${flashcards.length} flashcards reviewed`;
     }
-    // Select Study Set 
+    // Select Study Set
     if(studySet) {
         studySet.value = "database";
         studySet.addEventListener("change", function () {
@@ -118,150 +118,219 @@ if(cardContent){
 }
 
 
-//=============================
-//Signup from validation
-//=============================
-
-const signupForm = document.getElementById("signup-form");
-if(signupForm){
-    signupForm.addEventListener("submit", function (event) {
-        event.preventDefault();
-
-        const username =
-            document.getElementById("username").value.trim();
-        const email =
-            document.getElementById("email").value.trim();
-        const password =
-            document.getElementById("password").value;
-
-        const confirmPassword =
-            document.getElementById("confirm-password").value;
-
-        const signupMessage = document.getElementById("signup-message");
-
-        if(!username || !email || !password || !confirmPassword){
-            signupMessage.textContent = "Please fill in all fields.";
-            signupMessage.style.color = "red";
-            return;
-        }
-        if (password.length < 6){
-            signupMessage.textContent = "Password must be at least 6 characters long.";
-            signupMessage.style.color = "red";
-            return;
-        }
-        if (password !== confirmPassword){
-            signupMessage.textContent = "Passwords do not match.";
-            signupMessage.style.color = "red";
-            return;
-        }
-        //Backend signup intergration goes here 
-
-        signupMessage.textContent = "Validation successful. Account registration is not connected yet";
-        signupMessage.style.color = "#0866e8";
-    });
-}
-
-//=============================
-//Login Functionality
-//=============================
-
-const loginForm = document.getElementById("login-form");
-if(loginForm){
-    loginForm.addEventListener("submit", function (event) {
-        event.preventDefault();
-
-        const username = document.getElementById("username").value.trim();
-        const password = document.getElementById("password").value;
-
-        const loginMessage = document.getElementById("login-message");
-
-        if(!username || !password){
-            loginMessage.textContent = "Please fill in all fields.";
-            loginMessage.style.color = "red";
-            return;
-        }
-        // Temp demonstration account
-        // Replace with backend authentication before deployment
-
-        if(username === "test" && password === "test"){
-            sessionStorage.setItem("demoUsername", username);
-            window.location.href = "dashboard.html";
-        }else{
-            loginMessage.textContent = "Demo account only. Real authentication is not connected yet.";
-            loginMessage.style.color = "red";
-        }
-    });
-}
-
-//================
-//Dashboard Functionality
-//================
-
-const studentName = document.getElementById("student-name");
-const studySetCount = document.getElementById("study-set-count");
-const quizCount = document.getElementById("quizzes-taken-count");
-const averageScore = document.getElementById("progress-count");
-const aiRecommendation = document.getElementById("ai-recommendation");
-
-if(studentName){
-    const savedUsername = sessionStorage.getItem("demoUsername");
-    studentName.textContent = savedUsername || "Student";
-}
-
-if(studySetCount){
-    // One sample database study set
-    studySetCount.textContent = "1";
-}
-if (quizCount){
-    quizCount.textContent = sessionStorage.getItem("quizCount") || "0";
-}
-if(averageScore){
-    const completedQuizzes = Number(sessionStorage.getItem("quizCount")|| 0);
-    const totalScore = Number(sessionStorage.getItem("totalScore") || 0);
-    if(completedQuizzes > 0){
-        averageScore.textContent = (totalScore / completedQuizzes) + "%";
-    } else {
-        averageScore.textContent = "-";
-    }
-}
-if (aiRecommendation) {
-
-    const recommendation =
-        sessionStorage.getItem("studyRecommendation");
-
-    if (recommendation) {
-
-        aiRecommendation.textContent = recommendation;
-    }
-}
-
-//=============================
-// Gemini AI Quiz Integration
-//=============================
-
-// The backend also serves the Frontend folder, so the default URL is the
-// current origin. Set window.STUDYTRACK_API_BASE_URL before script.js only
-// when the frontend and backend are hosted on different origins.
+// =============================
+// Shared API configuration and request helper
+// =============================
 const STUDYTRACK_API_BASE_URL = (
     window.STUDYTRACK_API_BASE_URL || window.location.origin
 ).replace(/\/$/, "");
 
-const quizForm = document.getElementById("quiz-form");
-const quizSection = document.getElementById("quiz-section");
-const quizQuestion = document.getElementById("quiz-questions");
-const quizResult = document.getElementById("quiz-results");
-const submitQuiz = document.getElementById("submit-quiz");
-const retryQuiz = document.getElementById("retake-quiz");
-let activeQuiz = null;
+const GEMINI_SESSION_KEY = "studyTrackGeminiApiKey";
 
-// Personal Gemini API key settings. The key is kept in sessionStorage only;
-// it is never written to the StudyTrack database or included in page markup.
+async function requestStudyTrackApi(endpoint, options = {}) {
+    const headers = {
+        ...(options.headers || {})
+    };
+
+    if (options.body && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+    }
+
+    // Personal API keys are attached only to this app's AI endpoints.
+    if (endpoint.startsWith("/api/ai/")) {
+        const personalApiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
+        if (personalApiKey) {
+            headers["x-gemini-api-key"] = personalApiKey;
+        }
+    }
+
+    const response = await fetch(`${STUDYTRACK_API_BASE_URL}${endpoint}`, {
+        ...options,
+        credentials: "include",
+        headers
+    });
+
+    let payload = {};
+    const contentType = response.headers.get("content-type") || "";
+
+    if (contentType.includes("application/json")) {
+        try {
+            payload = await response.json();
+        } catch {
+            throw new Error("The server returned invalid JSON.");
+        }
+    } else {
+        const responseText = await response.text();
+        payload = { message: responseText };
+    }
+
+    if (!response.ok) {
+        const error = new Error(payload.message || "The request could not be completed.");
+        error.status = response.status;
+        error.code = payload.code;
+        throw error;
+    }
+
+    return payload;
+}
+
+function setFormMessage(element, message, isError = false) {
+    if (!element) return;
+    element.textContent = message;
+    element.style.color = isError ? "#b42318" : "#067647";
+}
+
+// =============================
+// Signup: create the real MongoDB account
+// =============================
+const signupForm = document.getElementById("signup-form");
+if (signupForm) {
+    signupForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const username = document.getElementById("username").value.trim().toLowerCase();
+        const email = document.getElementById("email").value.trim().toLowerCase();
+        const password = document.getElementById("password").value;
+        const confirmPassword = document.getElementById("confirm-password").value;
+        const message = document.getElementById("signup-message");
+        const submitButton = signupForm.querySelector('button[type="submit"]');
+        const passwordBytes = new TextEncoder().encode(password).length;
+
+        if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+            setFormMessage(message, "Username must be 3–30 characters and contain only letters, numbers, or underscores.", true);
+            return;
+        }
+        if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
+            setFormMessage(message, "Enter a valid email address.", true);
+            return;
+        }
+        if (password.length < 8 || passwordBytes > 72) {
+            setFormMessage(message, "Password must be at least 8 characters and no more than 72 UTF-8 bytes.", true);
+            return;
+        }
+        if (password !== confirmPassword) {
+            setFormMessage(message, "Passwords do not match.", true);
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.textContent = "Creating account...";
+        setFormMessage(message, "Creating your StudyTrack account...");
+
+        try {
+            await requestStudyTrackApi("/api/auth/signup", {
+                method: "POST",
+                body: JSON.stringify({ username, email, password })
+            });
+            window.location.href = "login.html?registered=1";
+        } catch (error) {
+            setFormMessage(message, error.message, true);
+        } finally {
+            submitButton.disabled = false;
+            submitButton.textContent = "Create Account";
+        }
+    });
+}
+
+// =============================
+// Login: establish the backend session
+// =============================
+const loginForm = document.getElementById("login-form");
+if (loginForm) {
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("registered") === "1") {
+        setFormMessage(document.getElementById("login-message"), "Your account was created. Please log in.");
+    }
+
+    loginForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const username = document.getElementById("username").value.trim().toLowerCase();
+        const password = document.getElementById("password").value;
+        const message = document.getElementById("login-message");
+        const submitButton = loginForm.querySelector('button[type="submit"]');
+
+        if (!username || !password) {
+            setFormMessage(message, "Enter your username and password.", true);
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.textContent = "Logging in...";
+        setFormMessage(message, "Verifying your account...");
+
+        try {
+            await requestStudyTrackApi("/api/auth/login", {
+                method: "POST",
+                body: JSON.stringify({ username, password })
+            });
+            window.location.href = "dashboard.html";
+        } catch (error) {
+            setFormMessage(message, error.message, true);
+        } finally {
+            submitButton.disabled = false;
+            submitButton.textContent = "Login";
+        }
+    });
+}
+
+// =============================
+// Protect pages that require a signed-in student
+// =============================
+const currentPage = window.location.pathname.split("/").pop().toLowerCase();
+const protectedPages = new Set(["dashboard.html", "flashcards.html", "quiz.html"]);
+
+if (protectedPages.has(currentPage)) {
+    requestStudyTrackApi("/api/auth/me")
+        .then((payload) => {
+            const studentName = document.getElementById("student-name");
+            if (studentName && payload.user?.username) {
+                studentName.textContent = payload.user.username;
+            }
+        })
+        .catch((error) => {
+            if (error.status === 401) {
+                window.location.replace("login.html");
+                return;
+            }
+
+            const quizMessage = document.getElementById("quiz-message");
+            if (quizMessage) {
+                setFormMessage(quizMessage, "Unable to verify your session. Refresh the page or log in again.", true);
+            }
+        });
+}
+
+// =============================
+// Dashboard summary display
+// =============================
+const quizCount = document.getElementById("quizzes-taken-count");
+const averageScore = document.getElementById("progress-count");
+const aiRecommendation = document.getElementById("ai-recommendation");
+
+if (quizCount) {
+    quizCount.textContent = sessionStorage.getItem("quizCount") || "0";
+}
+if (averageScore) {
+    const completedQuizzes = Number(sessionStorage.getItem("quizCount") || 0);
+    const totalScore = Number(sessionStorage.getItem("totalScore") || 0);
+    averageScore.textContent = completedQuizzes > 0
+        ? `${Math.round(totalScore / completedQuizzes)}%`
+        : "-";
+}
+if (aiRecommendation) {
+    const recommendation = sessionStorage.getItem("studyRecommendation");
+    if (recommendation) aiRecommendation.textContent = recommendation;
+}
+
+// =============================
+// Gemini API key settings
+// =============================
 const geminiKeyForm = document.getElementById("gemini-key-form");
 const geminiKeyInput = document.getElementById("gemini-api-key");
 const removeGeminiKeyButton = document.getElementById("remove-gemini-key");
 const geminiKeyStatus = document.getElementById("gemini-key-status");
 const geminiKeyMessage = document.getElementById("gemini-key-message");
-const GEMINI_SESSION_KEY = "studyTrackGeminiApiKey";
 
 function updateGeminiKeyStatus(message = "") {
     if (!geminiKeyStatus) return;
@@ -286,15 +355,12 @@ if (geminiKeyForm && geminiKeyInput) {
         const apiKey = geminiKeyInput.value.trim();
 
         if (!apiKey) {
-            geminiKeyMessage.textContent = "Paste your Gemini API key before saving.";
-            geminiKeyMessage.style.color = "#b42318";
+            setFormMessage(geminiKeyMessage, "Paste your Gemini API key before saving.", true);
             geminiKeyInput.focus();
             return;
         }
-
         if (apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
-            geminiKeyMessage.textContent = "Please enter a valid API key without line breaks.";
-            geminiKeyMessage.style.color = "#b42318";
+            setFormMessage(geminiKeyMessage, "The API key is too long or contains invalid line breaks.", true);
             return;
         }
 
@@ -312,40 +378,16 @@ if (removeGeminiKeyButton) {
     });
 }
 
-async function requestStudyTrackApi(endpoint, options = {}) {
-    const requestHeaders = {
-        "Content-Type": "application/json",
-        ...(options.headers || {})
-    };
-
-    // Only attach the personal key to this app's AI endpoints, never auth or
-    // other requests. HTTPS protects the key while it travels to the server.
-    if (endpoint.startsWith("/api/ai/")) {
-        const personalApiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
-        if (personalApiKey) {
-            requestHeaders["x-gemini-api-key"] = personalApiKey;
-        }
-    }
-
-    const response = await fetch(`${STUDYTRACK_API_BASE_URL}${endpoint}`, {
-        credentials: "include",
-        ...options,
-        headers: requestHeaders
-    });
-
-    let payload;
-    try {
-        payload = await response.json();
-    } catch {
-        throw new Error("The server returned an unreadable response.");
-    }
-
-    if (!response.ok) {
-        throw new Error(payload.message || "The request could not be completed.");
-    }
-
-    return payload;
-}
+// =============================
+// Gemini AI quiz page
+// =============================
+const quizForm = document.getElementById("quiz-form");
+const quizSection = document.getElementById("quiz-section");
+const quizQuestion = document.getElementById("quiz-questions");
+const quizResult = document.getElementById("quiz-results");
+const submitQuiz = document.getElementById("submit-quiz");
+const retryQuiz = document.getElementById("retake-quiz");
+let activeQuiz = null;
 
 function displayQuestions(quiz) {
     quizQuestion.replaceChildren();
@@ -419,8 +461,7 @@ if (quizForm) {
         };
 
         if (!requestBody.topic || !requestBody.studyMaterial) {
-            quizMessage.textContent = "Enter a topic and your study material first.";
-            quizMessage.style.color = "#b42318";
+            setFormMessage(quizMessage, "Enter a topic and your study material first.", true);
             return;
         }
 
@@ -441,11 +482,9 @@ if (quizForm) {
             displayQuestions(activeQuiz);
             quizSection.hidden = false;
             submitQuiz.disabled = false;
-            quizMessage.textContent = `Generated ${activeQuiz.questionCount} questions for ${activeQuiz.topic}.`;
-            quizMessage.style.color = "#067647";
+            setFormMessage(quizMessage, `Generated ${activeQuiz.questionCount} questions for ${activeQuiz.topic}.`);
         } catch (error) {
-            quizMessage.textContent = error.message;
-            quizMessage.style.color = "#b42318";
+            setFormMessage(quizMessage, error.message, true);
         } finally {
             generateButton.disabled = false;
             generateButton.textContent = "Generate AI Quiz";
@@ -461,9 +500,11 @@ if (submitQuiz) {
         for (let index = 0; index < activeQuiz.questions.length; index += 1) {
             const selected = document.querySelector(`input[name="question-${index}"]:checked`);
             if (!selected) {
-                const quizMessage = document.getElementById("quiz-message");
-                quizMessage.textContent = `Please answer question ${index + 1} before submitting.`;
-                quizMessage.style.color = "#b42318";
+                setFormMessage(
+                    document.getElementById("quiz-message"),
+                    `Please answer question ${index + 1} before submitting.`,
+                    true
+                );
                 return;
             }
 
@@ -503,9 +544,7 @@ if (submitQuiz) {
             sessionStorage.setItem("totalScore", String(previousTotal + result.score));
             sessionStorage.setItem("studyRecommendation", result.recommendations.join(" "));
         } catch (error) {
-            const quizMessage = document.getElementById("quiz-message");
-            quizMessage.textContent = error.message;
-            quizMessage.style.color = "#b42318";
+            setFormMessage(document.getElementById("quiz-message"), error.message, true);
             submitQuiz.disabled = false;
         } finally {
             submitQuiz.textContent = "Submit Quiz";
@@ -523,19 +562,19 @@ if (retryQuiz) {
     });
 }
 
-//logout
-
+// =============================
+// Logout: destroy the real backend session and clear the personal key
+// =============================
 const logoutButton = document.getElementById("logout-button");
 if (logoutButton) {
     logoutButton.addEventListener("click", async function (event) {
         event.preventDefault();
+        logoutButton.setAttribute("aria-disabled", "true");
+
         try {
-            await fetch(`${STUDYTRACK_API_BASE_URL}/api/auth/logout`, {
-                method: "POST",
-                credentials: "include"
-            });
+            await requestStudyTrackApi("/api/auth/logout", { method: "POST" });
         } catch (error) {
-            console.warn("Logout request could not reach the server:", error.message);
+            console.warn("The logout request could not be confirmed.");
         } finally {
             sessionStorage.clear();
             window.location.href = "login.html";

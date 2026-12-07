@@ -1,12 +1,13 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "StudyTrack AI Express backend with MongoDB sessions and Gemini-powered quizzes.",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "seed:test-account": "node scripts/createTestAccount.js"
   },
   "keywords": [],
   "author": "",
