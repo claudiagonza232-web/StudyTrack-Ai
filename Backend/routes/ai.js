@@ -314,4 +314,32 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
     }
 });
 
+
+router.get('/quizzes/progress', requireLogin, async (req, res) => {
+    try {
+        const quizzes = await Quiz.find({
+            userId: req.session.userId
+        }).select('attempts');
+
+        const attempts = quizzes.flatMap(quiz => quiz.attempts);
+
+        attempts.sort((a, b) => b.submittedAt - a.submittedAt);
+
+        const quizCount = attempts.length;
+
+        const averageScore = quizCount > 0
+            ? Math.round(attempts.reduce((sum, attempt) =>
+                sum + attempt.score, 0) / quizCount)
+            : null;
+
+        res.json({
+            success: true,
+            quizCount,
+            averageScore,
+            recommendations: attempts[0]?.recommendations || []
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
 module.exports = router;

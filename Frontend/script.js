@@ -311,19 +311,32 @@ if (studySetCount) {
     // The current dashboard includes one sample database study set.
     studySetCount.textContent = "1";
 }
-if (quizCount) {
-    quizCount.textContent = sessionStorage.getItem("quizCount") || "0";
+async function loadQuizProgress() {
+    try {
+        const data = await requestStudyTrackApi(
+            "/api/ai/quizzes/progress"
+        );
+
+        if (quizCount) {
+            quizCount.textContent = data.quizCount;
+        }
+
+        if (averageScore) {
+            averageScore.textContent = data.averageScore !== null
+                ? `${data.averageScore}%`
+                : "-";
+        }
+
+        if (aiRecommendation && data.recommendations.length > 0) {
+            aiRecommendation.textContent = data.recommendations.join(" ");
+        }
+    } catch (error) {
+        console.error("Unable to load quiz progress:", error);
+    }
 }
-if (averageScore) {
-    const completedQuizzes = Number(sessionStorage.getItem("quizCount") || 0);
-    const totalScore = Number(sessionStorage.getItem("totalScore") || 0);
-    averageScore.textContent = completedQuizzes > 0
-        ? `${Math.round(totalScore / completedQuizzes)}%`
-        : "-";
-}
-if (aiRecommendation) {
-    const recommendation = sessionStorage.getItem("studyRecommendation");
-    if (recommendation) aiRecommendation.textContent = recommendation;
+
+if (quizCount || averageScore || aiRecommendation) {
+    loadQuizProgress();
 }
 
 // =============================
