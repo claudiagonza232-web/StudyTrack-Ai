@@ -1,10 +1,13 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "StudyTrack AI Express backend with MongoDB sessions and Gemini-powered quizzes.",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test",
+    "seed:test-account": "node scripts/createTestAccount.js"
   },
   "keywords": [],
   "author": "",
@@ -19,5 +22,8 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "mongoose": "^9.13.1"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

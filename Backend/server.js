@@ -1,83 +1,125 @@
 require('dotenv').config();
 
-// Import packages
 const express = require('express');
 const mongoose = require('mongoose');
-
-// Packages for keeping students logged in
+const path = require('path');
 const session = require('express-session');
-const MongoStore = require('connect-mongo').default;
+const connectMongo = require('connect-mongo');
+const MongoStore = connectMongo.default || connectMongo;
+const helmet = require('helmet');
 
-// Import signup routes
 const authRoutes = require('./routes/auth');
+const aiRoutes = require('./routes/ai');
 
-// Create Express application
 const app = express();
+const PORT = Number(process.env.PORT) || 3000;
+const isProduction = process.env.NODE_ENV === 'production';
+let middlewareConfigured = false;
 
-// Choose the port
-const PORT = process.env.PORT || 3000;
+if (isProduction) {
+    // Required when the deployment platform terminates HTTPS at a reverse proxy.
+    app.set('trust proxy', 1);
+}
 
-// Read JSON information sent by frontend
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(express.json({ limit: '32kb' }));
+app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
-// Read information from HTML forms
-app.use(express.urlencoded({ extended: false }));
-
-// Student Login Session 
-app.use(session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    store: MongoStore.create({
-        mongoUrl: process.env.MONGO_URI,
-        dbName: process.env.DB_NAME || 'studytrack',
-        collectionName: 'sessions',
-    }),
-
-    cookie: {
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: 1000 * 60 * 60 * 24
-    }
-}));
-
-// Connect signup routes
-app.use('/api/auth', authRoutes);
-
-// Test route to check server and database
-app.get('/api/health', (req, res) => {
-    res.json({
-        message: "StudyTrack AI backend is working!",
-        database: mongoose.connection.readyState === 1
-            ? "Connected"
-            : "Disconnected"
-    });
+// Authentication and AI responses contain user-specific information.
+app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
 });
-// Connect to MongoDB before starting Express
-async function startServer() {
 
+function configureApplication() {
+    if (middlewareConfigured) return;
+
+    // Sessions are stored in the already-connected MongoDB client.
+    app.use(session({
+        name: 'studytrack.sid',
+        secret: process.env.SESSION_SECRET,
+        resave: false,
+        saveUninitialized: false,
+        store: MongoStore.create({
+            mongoUrl: process.env.MONGO_URI,
+            dbName: process.env.DB_NAME || 'studytrack',
+            collectionName: 'sessions',
+            touchAfter: 24 * 60 * 60
+        }),
+        cookie: {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: isProduction,
+            maxAge: 1000 * 60 * 60 * 24
+        }
+    }));
+
+    // Session middleware must run before authentication and AI routes.
+    app.use('/api/auth', authRoutes);
+    app.use('/api/ai', aiRoutes);
+
+    app.get('/api/health', (_req, res) => {
+        res.status(200).json({
+            message: 'StudyTrack AI backend is working.',
+            database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'
+        });
+    });
+
+    // Return consistent JSON errors for malformed or oversized API request bodies.
+    app.use((error, req, res, next) => {
+        if (req.path.startsWith('/api/') && error) {
+            if (error.type === 'entity.too.large') {
+                return res.status(413).json({ message: 'The request is too large.' });
+            }
+            if (error instanceof SyntaxError && Object.prototype.hasOwnProperty.call(error, 'body')) {
+                return res.status(400).json({ message: 'Request body must contain valid JSON.' });
+            }
+        }
+        return next(error);
+    });
+
+    app.use('/api', (_req, res) => {
+        res.status(404).json({ message: 'API endpoint not found.' });
+    });
+
+    // Same-origin frontend deployment keeps browser session cookies simple.
+    app.use(express.static(path.join(__dirname, '..', 'Frontend')));
+
+    app.use((error, _req, res, _next) => {
+        console.error('Unhandled server error:', error.name || 'UnknownError');
+        res.status(500).send('An unexpected server error occurred.');
+    });
+
+    middlewareConfigured = true;
+}
+
+async function startServer() {
     try {
-        // Check that .env contains MongoDB connection information
         if (!process.env.MONGO_URI) {
-            throw new Error('MONGO_URI is missing from .env');
+            throw new Error('MONGO_URI is missing from Backend/.env.');
+        }
+        if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+            throw new Error('SESSION_SECRET must be set to a random value at least 32 characters long.');
         }
 
-        // Connect to MongoDB Atlas
         await mongoose.connect(process.env.MONGO_URI, {
             dbName: process.env.DB_NAME || 'studytrack'
         });
-        console.log('MongoDB connected successfully!');
+        console.log('MongoDB connected successfully.');
 
-        // Start the server ONLY ONCE
+        configureApplication();
         app.listen(PORT, () => {
-            console.log(`Server running at http://localhost:${PORT}`);
+            console.log(`StudyTrack AI running at http://localhost:${PORT}`);
         });
-
     } catch (error) {
-        // Print error if database connection fails
-        console.error('Error connecting to MongoDB:', error.message);
+        console.error('Server startup failed:', error.message);
         process.exit(1);
     }
 }
-// Start our application
-startServer();
+
+if (require.main === module) {
+    startServer();
+}
+
+module.exports = { app, startServer };
