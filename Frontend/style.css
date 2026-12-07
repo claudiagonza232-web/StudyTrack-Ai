@@ -317,8 +317,8 @@ a{
 .auth-button {
     width: 100%;
     border: 0;
-    border-radius: 10px;
-    padding: 13px 20px;
+    border-radius: 8px;
+    padding: 12px;
     background: #0866e8;
     color: #fff;
     font: inherit;
@@ -532,7 +532,7 @@ progress{
 }
 
 .question-card,
-.quiz-results .question-card{
+.quiz-results .progress-card{
     margin: 15px 0;
 }
 .answer-option{
@@ -570,6 +570,11 @@ button:disabled{
 [hidden]{
     display: none !important;
 }
+
+.stats-grid{
+    grid-template-columns: repeat(3, 1fr);
+}
+
 
 /* Responsive Design */
 
@@ -618,7 +623,6 @@ button:disabled{
         flex-direction: column;
     }
 }
-
 
 
 /* AI quiz helper text and answer review */

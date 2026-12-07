@@ -275,15 +275,16 @@ if (loginForm) {
 }
 
 // =============================
-// Protect pages that require a signed-in student
+// Dashboard elements and protected-page session check
 // =============================
+const studentName = document.getElementById("student-name");
+const studySetCount = document.getElementById("study-set-count");
 const currentPage = window.location.pathname.split("/").pop().toLowerCase();
 const protectedPages = new Set(["dashboard.html", "flashcards.html", "quiz.html"]);
 
 if (protectedPages.has(currentPage)) {
     requestStudyTrackApi("/api/auth/me")
         .then((payload) => {
-            const studentName = document.getElementById("student-name");
             if (studentName && payload.user?.username) {
                 studentName.textContent = payload.user.username;
             }
@@ -301,13 +302,15 @@ if (protectedPages.has(currentPage)) {
         });
 }
 
-// =============================
 // Dashboard summary display
-// =============================
 const quizCount = document.getElementById("quizzes-taken-count");
 const averageScore = document.getElementById("progress-count");
 const aiRecommendation = document.getElementById("ai-recommendation");
 
+if (studySetCount) {
+    // The current dashboard includes one sample database study set.
+    studySetCount.textContent = "1";
+}
 if (quizCount) {
     quizCount.textContent = sessionStorage.getItem("quizCount") || "0";
 }
