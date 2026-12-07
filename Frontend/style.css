@@ -314,8 +314,24 @@ a{
     border-radius: 8px;
     font: inherit;
 }
-.auth-button:hover{
+.auth-button {
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    padding: 13px 20px;
+    background: #0866e8;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.auth-button:hover {
     background: #004db8;
+}
+.auth-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 .auth-link{
     margin-top: 20px;
@@ -516,7 +532,7 @@ progress{
 }
 
 .question-card,
-.quiz-results .progress-card{
+.quiz-results .question-card{
     margin: 15px 0;
 }
 .answer-option{
@@ -554,19 +570,6 @@ button:disabled{
 [hidden]{
     display: none !important;
 }
-
-.auth-button{
-    width: 100%;
-    padding: 12px;
-    background: #0866e8;
-    color: white;
-    border: none;
-    border-radius: 8px;
-}
-.stats-grid{
-    grid-template-columns: repeat(3, 1fr);
-}
-    
 
 /* Responsive Design */
 
