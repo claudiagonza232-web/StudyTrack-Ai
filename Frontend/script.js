@@ -1,6 +1,6 @@
 //Flashcard Study Material 
 
-const flashcards = [
+let flashcards = [
     {
         question: "What does SQL stand for?",
         answer: "Structured Query Language"
@@ -26,6 +26,10 @@ const flashcards = [
         answer: "Adds new data to a database table."
     }
 ];
+
+const studySets = {
+    database: flashcards
+};
 
 // Flashcard Variables
 let currentCard = 0;
@@ -99,20 +103,27 @@ if(cardContent){
             `${reviewedCards.size} out of ${flashcards.length} flashcards reviewed`;
     }
     // Select Study Set
-    if(studySet) {
-        studySet.value = "database";
-        studySet.addEventListener("change", function () {
-            if (studySet.value === "database") {
-                currentCard = 0;
-                reviewedCards.clear();
-                displayCard();
-                updateProgress();
-            }else{
-                studySet.value = "database";
+    // Select Study Set
+if (studySet) {
+    studySet.value = "database";
 
-            }
-        });
-    }
+    studySet.addEventListener("change", function () {
+        if (studySets[studySet.value]) {
+            flashcards = studySets[studySet.value];
+            currentCard = 0;
+            reviewedCards.clear();
+            displayCard();
+            updateProgress();
+        } else {
+            studySet.value = "database";
+            flashcards = studySets.database;
+            currentCard = 0;
+            reviewedCards.clear();
+            displayCard();
+            updateProgress();
+        }
+    });
+}
     displayCard();
     updateProgress();
 }
@@ -595,5 +606,138 @@ if (logoutButton) {
             sessionStorage.clear();
             window.location.href = "login.html";
         }
+    });
+}
+
+// Manual Flashcard Creation
+const manualForm = document.getElementById("manual-form");
+const createManual = document.getElementById("create-manual");
+const addCard = document.getElementById("add-card");
+const cancelManual = document.getElementById("cancel-manual");
+const flashcardInputs = document.getElementById("flashcard-inputs");
+
+if (createManual && manualForm) {
+    createManual.addEventListener("click", function () {
+        manualForm.hidden = false;
+    });
+
+    cancelManual.addEventListener("click", function () {
+        manualForm.hidden = true;
+    });
+
+    addCard.addEventListener("click", function () {
+        const newCard = document.createElement("div");
+
+        newCard.innerHTML = `
+            <div class="form-group">
+                <label>Question</label>
+                <input type="text" class="card-question"
+                    placeholder="Enter your question" required>
+            </div>
+
+            <div class="form-group">
+                <label>Answer</label>
+                <input type="text" class="card-answer"
+                    placeholder="Enter your answer" required>
+            </div>
+        `;
+
+        flashcardInputs.appendChild(newCard);
+    });
+}
+// Save Custom Study Set
+const manualFlashcardForm = document.getElementById("manual-flashcard-form");
+
+if (manualFlashcardForm) {
+    manualFlashcardForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+
+        const setName = document.getElementById("set-name").value.trim();
+        const questions = document.querySelectorAll(".card-question");
+        const answers = document.querySelectorAll(".card-answer");
+
+        const newFlashcards = [];
+
+        questions.forEach((question, index) => {
+            newFlashcards.push({
+                question: question.value.trim(),
+                answer: answers[index].value.trim()
+            });
+        });
+
+        if (!setName || newFlashcards.some(card => !card.question || !card.answer)) {
+            alert("Please complete all fields.");
+            return;
+        }
+
+        const setId = "custom-" + Date.now();
+        studySets[setId] = newFlashcards;
+
+        const option = document.createElement("option");
+        option.value = setId;
+        option.textContent = setName;
+
+        studySet.appendChild(option);
+        studySet.value = setId;
+        studySet.dispatchEvent(new Event("change"));
+
+        manualFlashcardForm.reset();
+        manualForm.hidden = true;
+    });
+}
+
+// Create Flashcards from Notes
+const notesForm = document.getElementById("notes-form");
+const createNotes = document.getElementById("create-notes");
+const cancelNotes = document.getElementById("cancel-notes");
+const notesFlashcardForm = document.getElementById("notes-flashcard-form");
+
+if (createNotes && notesForm) {
+    createNotes.addEventListener("click", function () {
+        manualForm.hidden = true;
+        notesForm.hidden = false;
+    });
+
+    cancelNotes.addEventListener("click", function () {
+        notesForm.hidden = true;
+    });
+
+    createManual.addEventListener("click", function () {
+        notesForm.hidden = true;
+    });
+
+    notesFlashcardForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        alert("AI flashcard generation is not connected yet.");
+    });
+}
+// Generate Flashcards with AI
+const aiForm = document.getElementById("ai-form");
+const createAI = document.getElementById("create-ai");
+const cancelAI = document.getElementById("cancel-ai");
+const aiFlashcardForm = document.getElementById("ai-flashcard-form");
+
+if (createAI && aiForm) {
+    createAI.addEventListener("click", function () {
+        manualForm.hidden = true;
+        notesForm.hidden = true;
+        aiForm.hidden = false;
+    });
+
+    cancelAI.addEventListener("click", function () {
+        aiForm.hidden = true;
+    });
+
+    createManual.addEventListener("click", function () {
+        aiForm.hidden = true;
+    });
+
+    createNotes.addEventListener("click", function () {
+        aiForm.hidden = true;
+    });
+
+    aiFlashcardForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        alert("AI flashcard generation is not connected yet.");
     });
 }

@@ -11,7 +11,7 @@
     <!-- Navigation -->
      <header class="navbar">
         <a href="dashboard.html" class="logo">
-            StudyTrack <span>AI</span>
+            MindVault 📘
         </a>
         <nav class="nav-links">
             <a href="dashboard.html">Dashboard</a>
@@ -40,13 +40,150 @@
 
             <main class="dashboard-content">
                 <section class="flashcard-header">
+             <h1>My Flashcards</h1>
+            <p>Create, customize and review your own study sets.</p>
+            </section>
 
-                    <h1>Flashcards</h1>
-                    <p> 
-                        Review important concepts and 
-                        strengthen your knowledge.
-                    </p>
-                </section>
+            <!-- Create New Study Set -->
+    <section class="dashboard-section">
+    <h2>Create a New Study Set</h2>
+    <p>Choose how you want to create your flashcards.</p>
+
+    <div class="flashcard-create-options">
+
+        <button type="button" id="create-manual" class="btn-outline">
+            ✏️ Create Manually
+        </button>
+
+        <button type="button" id="create-notes" class="btn-outline">
+            📝 Create from Notes
+        </button>
+
+        <button type="button" id="create-ai" class="btn-primary">
+            ✨ Generate with AI
+        </button>
+
+         </div>
+        </section>
+
+        <!-- Manual Flashcard Form -->
+<section class="dashboard-section" id="manual-form" hidden>
+    <h2>Create Your Own Flashcards</h2>
+
+    <form id="manual-flashcard-form">
+
+        <div class="form-group">
+            <label for="set-name">Study Set Name</label>
+            <input type="text" id="set-name"
+                placeholder="Enter a study set name" required>
+        </div>
+
+        <div id="flashcard-inputs">
+            <div class="form-group">
+                <label>Question</label>
+                <input type="text" class="card-question"
+                    placeholder="Enter your question" required>
+            </div>
+
+            <div class="form-group">
+                <label>Answer</label>
+                <input type="text" class="card-answer"
+                    placeholder="Enter your answer" required>
+            </div>
+        </div>
+
+        <button type="button" id="add-card" class="btn-outline">
+            + Add Another Card
+        </button>
+
+        <button type="submit" class="btn-primary">
+            Save Study Set
+        </button>
+
+        <button type="button" id="cancel-manual" class="btn-outline">
+            Cancel
+        </button>
+
+    </form>
+</section>
+
+     <!-- Create Flashcards from Notes -->
+<section class="dashboard-section" id="notes-form" hidden>
+    <h2>Create Flashcards from Notes</h2>
+    <p>Paste your study material to turn it into flashcards.</p>
+
+    <form id="notes-flashcard-form">
+        <div class="form-group">
+            <label for="notes-set-name">Study Set Name</label>
+            <input type="text" id="notes-set-name"
+                placeholder="Enter a study set name" required>
+        </div>
+
+        <div class="form-group">
+            <label for="flashcard-notes">Your Notes</label>
+            <textarea id="flashcard-notes" rows="6"
+                placeholder="Paste your class notes here..." required></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="notes-card-count">Number of Flashcards</label>
+            <select id="notes-card-count">
+                <option value="5">5 Flashcards</option>
+                <option value="10">10 Flashcards</option>
+                <option value="15">15 Flashcards</option>
+                <option value="20">20 Flashcards</option>
+            </select>
+        </div>
+
+        <button type="submit" class="btn-primary">
+            Generate Flashcards
+        </button>
+
+        <button type="button" id="cancel-notes" class="btn-outline">
+            Cancel
+        </button>
+    </form>
+</section>
+     <!-- Generate Flashcards with AI -->
+<section class="dashboard-section" id="ai-form" hidden>
+    <h2>Generate Flashcards with AI</h2>
+    <p>Enter a topic and let AI create a personalized study set.</p>
+
+    <form id="ai-flashcard-form">
+        <div class="form-group">
+            <label for="ai-topic">Study Topic</label>
+            <input type="text" id="ai-topic"
+                placeholder="e.g. Disney Movies, Biology, SQL" required>
+        </div>
+
+        <div class="form-group">
+            <label for="ai-card-count">Number of Flashcards</label>
+            <select id="ai-card-count">
+                <option value="5">5 Flashcards</option>
+                <option value="10">10 Flashcards</option>
+                <option value="15">15 Flashcards</option>
+                <option value="20">20 Flashcards</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="ai-difficulty">Difficulty</label>
+            <select id="ai-difficulty">
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+            </select>
+        </div>
+
+        <button type="submit" class="btn-primary">
+            Generate Flashcards
+        </button>
+
+        <button type="button" id="cancel-ai" class="btn-outline">
+            Cancel
+        </button>
+    </form>
+</section>
 
                 <section class="study-set-section">
                     <label for="study-set">Select a Study Set</label>
