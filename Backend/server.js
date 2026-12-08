@@ -68,7 +68,7 @@ function configureApplication() {
 
     app.get('/api/health', (_req, res) => {
         res.status(200).json({
-            message: 'Mind Vault backend is working.',
+            message: 'MindVault backend is working.',
             database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'
         });
     });
@@ -117,7 +117,7 @@ async function startServer() {
 
         configureApplication();
         app.listen(PORT, () => {
-            console.log(`Mind Vault running at http://localhost:${PORT}`);
+            console.log(`MindVault running at http://localhost:${PORT}`);
         });
     } catch (error) {
         console.error('Server startup failed:', error.message);

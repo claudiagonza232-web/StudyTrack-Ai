@@ -1,6 +1,6 @@
-# Mind Vault
+# MindVault
 
-Mind Vault is a web-based study application. Students can create an account, upload private study notes, generate Gemini flashcards and quizzes grounded in their notes and current web research, submit answers for automatic grading, and receive feedback and study recommendations.
+MindVault is a web-based study application. Students can create an account, upload private study notes, generate Gemini flashcards and quizzes grounded in their notes and current web research, submit answers for automatic grading, and receive feedback and study recommendations.
 
 The project is split into two main parts:
 
@@ -72,7 +72,7 @@ The frontend is located in the `Frontend/` directory. It is a collection of stat
 
 | File | Purpose |
 |---|---|
-| `Frontend/index.html` | Mind Vault landing page with sign-up and login links. |
+| `Frontend/index.html` | MindVault landing page with sign-up and login links. |
 | `Frontend/signup.html` | Registration form for username, email, password, and password confirmation. |
 | `Frontend/login.html` | Login form for existing users. |
 | `Frontend/dashboard.html` | Signed-in student's dashboard with their username, study-set summary, quiz count, average score, and the most recent recommendation available in the current browser tab. |
@@ -407,10 +407,10 @@ Students can enter a personal Gemini API key in the **Gemini API Key** section o
 - The frontend sends it in the `x-gemini-api-key` header only to `/api/ai/` requests.
 - The backend forwards it to Google in the `x-goog-api-key` header.
 - A personal key takes priority over the optional server key in `GEMINI_API_KEY`.
-- A personal key is not saved in the Mind Vault user document, quiz document, or Express session.
+- A personal key is not saved in the MindVault user document, quiz document, or Express session.
 - Logout clears browser `sessionStorage`; closing the tab also clears its session storage.
 
-`sessionStorage` is not an encrypted password vault. Scripts running on the same website origin can access it. Only enter a key on a Mind Vault deployment you trust, and use HTTPS when hosting the application. Never commit a real API key or `.env` file to GitHub.
+`sessionStorage` is not an encrypted password vault. Scripts running on the same website origin can access it. Only enter a key on a MindVault deployment you trust, and use HTTPS when hosting the application. Never commit a real API key or `.env` file to GitHub.
 
 If no personal key is entered and `GEMINI_API_KEY` is blank, the AI service returns an error explaining that a Gemini API key is required.
 

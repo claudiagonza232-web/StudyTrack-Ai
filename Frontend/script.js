@@ -339,7 +339,7 @@ if (signupForm) {
 
         submitButton.disabled = true;
         submitButton.textContent = "Creating account...";
-        setFormMessage(message, "Creating your Mind Vault account...");
+        setFormMessage(message, "Creating your MindVault account...");
 
         try {
             await requestStudyTrackApi("/api/auth/signup", {
