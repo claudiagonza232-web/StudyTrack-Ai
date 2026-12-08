@@ -1,6 +1,6 @@
-# StudyTrack AI
+# MindVault
 
-StudyTrack AI is a web-based study application. Students can create an account, review a sample set of database flashcards, generate multiple-choice practice quizzes from their own study notes with Google Gemini, submit answers for automatic grading, and receive feedback and study recommendations.
+MindVault is a web-based study application. Students can create an account, review a sample set of database flashcards, generate multiple-choice practice quizzes from their own study notes with Google Gemini, submit answers for automatic grading, and receive feedback and study recommendations.
 
 The project is split into two main parts:
 
@@ -70,7 +70,7 @@ The frontend is located in the `Frontend/` directory. It is a collection of stat
 
 | File | Purpose |
 |---|---|
-| `Frontend/index.html` | Public landing page describing StudyTrack AI and linking to sign-up and login. |
+| `Frontend/index.html` | Public landing page describing MindVault and linking to sign-up and login. |
 | `Frontend/signup.html` | Registration form for username, email, password, and password confirmation. |
 | `Frontend/login.html` | Login form for existing users. |
 | `Frontend/dashboard.html` | Signed-in student's dashboard with their username, study-set summary, quiz count, average score, and the most recent recommendation available in the current browser tab. |

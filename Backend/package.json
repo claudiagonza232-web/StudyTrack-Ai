@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "StudyTrack AI Express backend with MongoDB sessions and Gemini-powered quizzes.",
+  "description": "MindVault Express backend with MongoDB sessions and Gemini-powered quizzes.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
