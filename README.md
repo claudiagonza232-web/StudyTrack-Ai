@@ -184,7 +184,7 @@ Backend/
 
 1. Extract the project ZIP.
 2. Open IntelliJ IDEA Ultimate.
-3. Select **File → Open** and choose the main `StudyTrack-Ai` folder, not just `Backend` or `Frontend`.
+3. Select **File → Open** and choose the main `MindVault` folder, not just `Backend` or `Frontend`.
 4. Open the built-in Terminal with **View → Tool Windows → Terminal** or `Alt + F12`.
 5. In the terminal, change to the backend directory:
 
