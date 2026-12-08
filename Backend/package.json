@@ -1,7 +1,7 @@
 {
   "name": "backend",
   "version": "1.0.0",
-  "description": "StudyTrack AI Express backend with MongoDB sessions and Gemini-powered quizzes.",
+  "description": "Mind Vault Express backend with MongoDB, uploaded study notes, and Gemini-powered flashcards and quizzes.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -21,7 +21,9 @@
     "express-rate-limit": "^8.7.5",
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
-    "mongoose": "^9.13.1"
+    "mongoose": "^9.13.1",
+    "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5"
   },
   "engines": {
     "node": ">=20.19.0"
