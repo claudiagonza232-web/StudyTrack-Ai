@@ -23,6 +23,19 @@ const MIND_VAULT_API_BASE_URL = (
 ).replace(/\/$/, "");
 
 const GEMINI_SESSION_KEY = "mindVaultGeminiApiKey";
+const LEGACY_GEMINI_SESSION_KEY = "studyTrackGeminiApiKey";
+
+function getSavedGeminiApiKey() {
+    let apiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
+    if (!apiKey) {
+        apiKey = sessionStorage.getItem(LEGACY_GEMINI_SESSION_KEY);
+        if (apiKey) {
+            sessionStorage.setItem(GEMINI_SESSION_KEY, apiKey);
+            sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
+        }
+    }
+    return apiKey || "";
+}
 
 async function requestStudyTrackApi(endpoint, options = {}) {
     const headers = {
@@ -35,7 +48,7 @@ async function requestStudyTrackApi(endpoint, options = {}) {
 
     // Personal API keys are attached only to this app's AI endpoints.
     if (endpoint.startsWith("/api/ai/")) {
-        const personalApiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
+        const personalApiKey = getSavedGeminiApiKey();
         if (personalApiKey) {
             headers["x-gemini-api-key"] = personalApiKey;
         }
@@ -453,18 +466,18 @@ async function loadQuizProgress() {
                 : "-";
         }
         // Quiz History Statistics
-const historyQuizCount = document.getElementById("history-quiz-count");
-const historyAverageScore = document.getElementById("history-average-score");
+        const historyQuizCount = document.getElementById("history-quiz-count");
+        const historyAverageScore = document.getElementById("history-average-score");
 
-if (historyQuizCount) {
-    historyQuizCount.textContent = data.quizCount;
-}
+        if (historyQuizCount) {
+            historyQuizCount.textContent = data.quizCount;
+        }
 
-if (historyAverageScore) {
-    historyAverageScore.textContent = data.averageScore !== null
-        ? `${data.averageScore}%`
-        : "-";
-}
+        if (historyAverageScore) {
+            historyAverageScore.textContent = data.averageScore !== null
+                ? `${data.averageScore}%`
+                : "-";
+        }
         if (aiRecommendation && data.recommendations.length > 0) {
             aiRecommendation.textContent = data.recommendations.join(" ");
         }
@@ -489,7 +502,7 @@ const geminiKeyMessage = document.getElementById("gemini-key-message");
 function updateGeminiKeyStatus(message = "") {
     if (!geminiKeyStatus) return;
 
-    const hasPersonalKey = Boolean(sessionStorage.getItem(GEMINI_SESSION_KEY));
+    const hasPersonalKey = Boolean(getSavedGeminiApiKey());
     geminiKeyStatus.textContent = hasPersonalKey
         ? "Personal key saved for this tab"
         : "No personal key saved";
@@ -519,6 +532,7 @@ if (geminiKeyForm && geminiKeyInput) {
         }
 
         sessionStorage.setItem(GEMINI_SESSION_KEY, apiKey);
+        sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
         geminiKeyInput.value = "";
         updateGeminiKeyStatus("Your personal Gemini API key is saved for this tab.");
     });
@@ -527,6 +541,7 @@ if (geminiKeyForm && geminiKeyInput) {
 if (removeGeminiKeyButton) {
     removeGeminiKeyButton.addEventListener("click", function () {
         sessionStorage.removeItem(GEMINI_SESSION_KEY);
+        sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
         if (geminiKeyInput) geminiKeyInput.value = "";
         updateGeminiKeyStatus("Your personal API key has been removed from this tab.");
     });

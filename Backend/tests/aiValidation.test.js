@@ -299,7 +299,7 @@ test('Gemini service reports a clear error when no API key is configured', async
     }
 });
 
-test('Gemini service sends the documented REST structured JSON configuration', async () => {
+test('Gemini quiz generation sends one direct GenerateContent request using only student notes', async () => {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
@@ -336,14 +336,10 @@ test('Gemini service sends the documented REST structured JSON configuration', a
 
         assert.equal(result.title, 'SQL Basics');
         assert.equal(result.questions.length, 5);
-        assert.equal(requests.length, 2);
+        assert.equal(requests.length, 1);
         assert.equal(requests[0].options.headers['x-goog-api-key'], 'test-only-key');
-        const researchBody = parseJsonRequestBody(requests[0].options.body);
-        assert.equal(researchBody.store, false);
-        assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
-        assert.doesNotMatch(researchBody.input, /A database query retrieves rows/);
-        assert.equal(result.sources[0].url, 'https://example.com/sql-reference');
         assert.equal(capturedRequest.options.headers['x-goog-api-key'], 'test-only-key');
+        assert.deepEqual(result.sources, []);
         assert.match(getRequestUrl(capturedRequest.url), /test-model:generateContent/);
 
         const requestBody = parseJsonRequestBody(capturedRequest.options.body);
@@ -358,7 +354,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         assert.equal(requestBody.contents[0].role, 'user');
         const quizPrompt = requestBody.contents[0].parts[0].text;
         assert.ok(quizPrompt.includes(studyMaterial));
-        assert.ok(quizPrompt.includes('Current study research summary from the web.'));
+        assert.doesNotMatch(quizPrompt, /WEB RESEARCH|Current study research summary/);
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -477,7 +473,7 @@ test('falls back to public web research when optional Gemini Search grounding re
     }
 });
 
-test('reports content-generation quota separately after bounded retries', async () => {
+test('does not repeatedly retry an exhausted content-generation quota without retry guidance', async () => {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
@@ -496,7 +492,7 @@ test('reports content-generation quota separately after bounded retries', async 
             };
         }
         generationCalls += 1;
-        return makeGeminiResponse(null, 429, { 'retry-after': '0' });
+        return makeGeminiResponse(null, 429, {});
     };
 
     try {
@@ -512,7 +508,7 @@ test('reports content-generation quota separately after bounded retries', async 
                 error.message.includes('could not generate the study content') &&
                 error.message.includes('Provider error details are private.')
         );
-        assert.equal(generationCalls, 3);
+        assert.equal(generationCalls, 1);
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -621,7 +617,7 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
             apiKey: 'personal-user-key'
         });
 
-        assert.deepEqual(capturedApiKeys, ['personal-user-key', 'personal-user-key']);
+        assert.deepEqual(capturedApiKeys, ['personal-user-key']);
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -667,7 +663,7 @@ test('Gemini service retries a temporary 503 response once', async () => {
             difficulty: 'easy'
         });
 
-        assert.equal(calls, 3);
+        assert.equal(calls, 2);
         assert.equal(generationCalls, 2);
         assert.equal(result.questions.length, 5);
     } finally {
