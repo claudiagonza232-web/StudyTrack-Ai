@@ -2,6 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
 const User = require('../models/User');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const router = express.Router();
 
@@ -118,7 +120,7 @@ router.get('/me', async (req, res) => {
 
         const user = await User.findById(req.session.userId).select('username email');
         if (!user) {
-            req.session.destroy(() => {});
+            req.session.destroy(() => { });
             return res.status(401).json({ message: 'Your account could not be found. Please log in again.' });
         }
 
@@ -151,6 +153,148 @@ router.post('/logout', (req, res) => {
         res.clearCookie('studytrack.sid', { path: '/' });
         return res.status(200).json({ message: 'Logged out.' });
     });
+});
+
+// Password reset rate limiter
+const resetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        message: 'Too many requests. Please try again later.'
+    }
+});
+
+// Email configuration
+const transporter = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS
+    }
+});
+
+// Forgot Password
+router.post('/forgot-password', resetLimiter, async (req, res) => {
+    const message =
+        'If an account exists, a reset link will be sent to your email.';
+
+    try {
+        const email = String(req.body?.email || '')
+            .trim()
+            .toLowerCase();
+
+        if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
+            return res.status(400).json({
+                message: 'Please provide a valid email.'
+            });
+        }
+
+        const user = await User.findOne({ email });
+
+        if (!user) {
+            return res.json({ message });
+        }
+
+        const token = crypto.randomBytes(32).toString('hex');
+
+        user.resetPasswordToken = crypto
+            .createHash('sha256')
+            .update(token)
+            .digest('hex');
+
+        user.resetPasswordExpires =
+            new Date(Date.now() + 30 * 60 * 1000);
+
+        await user.save();
+
+        const resetLink = new URL(
+            '/reset-password.html',
+            process.env.APP_URL
+        );
+
+        resetLink.searchParams.set('token', token);
+
+        await transporter.sendMail({
+            from: process.env.SMTP_USER,
+            to: user.email,
+            subject: 'MindVault Password Reset',
+            text: `You requested a password reset.
+
+Reset your password here:
+${resetLink.toString()}
+
+This link expires in 30 minutes.
+
+If you did not request this, ignore this email.`
+        });
+
+        return res.json({ message });
+
+    } catch (error) {
+        console.error('Password reset request failed:', error.name);
+        return res.json({ message });
+    }
+});
+
+// Reset Password
+router.post('/reset-password', resetLimiter, async (req, res) => {
+    try {
+        const { token, password } = req.body || {};
+
+        if (
+            typeof token !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(token) ||
+            typeof password !== 'string' ||
+            password.length < 8 ||
+            Buffer.byteLength(password, 'utf8') > 72
+        ) {
+            return res.status(400).json({
+                message: 'Invalid token or password.'
+            });
+        }
+
+        const hashedToken = crypto
+            .createHash('sha256')
+            .update(token)
+            .digest('hex');
+
+        const passwordHash = await bcrypt.hash(password, 12);
+
+        const user = await User.findOneAndUpdate(
+            {
+                resetPasswordToken: hashedToken,
+                resetPasswordExpires: { $gt: new Date() }
+            },
+            {
+                $set: {
+                    passwordHash,
+                    resetPasswordToken: null,
+                    resetPasswordExpires: null
+                }
+            }
+        );
+
+        if (!user) {
+            return res.status(400).json({
+                message: 'Invalid or expired reset link.'
+            });
+        }
+
+        return res.json({
+            message: 'Password reset successfully.'
+        });
+
+    } catch (error) {
+        console.error('Password reset failed:', error.name);
+
+        return res.status(500).json({
+            message: 'Unable to reset your password.'
+        });
+    }
 });
 
 module.exports = router;
