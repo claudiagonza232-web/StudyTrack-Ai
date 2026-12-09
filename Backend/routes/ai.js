@@ -18,17 +18,31 @@ const {
 } = require('../utils/aiValidation');
 
 const router = express.Router();
-const MAX_COMBINED_NOTE_CHARS = 120000;
+const MAX_COMBINED_NOTE_CHARS = 15000;
 
-// AI requests consume an external API quota, so limit repeated calls per IP.
-const generationLimiter = rateLimit({
+// Keep separate per-account limits for quiz and flashcard generation.
+// Login middleware runs before these limiters, so the account ID is available.
+const quizGenerationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 8,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {
         success: false,
-        message: 'Too many AI study set generations. Please wait 15 minutes before trying again.'
+        code: 'QUIZ_GENERATION_LIMITED',
+        message: 'You have generated the maximum number of quizzes for this 15-minute period. Please try again later.'
+    }
+});
+
+const flashcardGenerationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 8,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+        success: false,
+        code: 'FLASHCARD_GENERATION_LIMITED',
+        message: 'You have generated the maximum number of flashcard sets for this 15-minute period. Please try again later.'
     }
 });
 
@@ -126,7 +140,7 @@ async function buildStudyMaterial(userId, noteIds = [], supplementalMaterial = '
     if (supplementalMaterial) sections.push(`Additional study material\n${supplementalMaterial}`);
     const studyMaterial = sections.join('\n\n').trim();
     if (studyMaterial.length < 20 || studyMaterial.length > MAX_COMBINED_NOTE_CHARS) {
-        throw new GeminiServiceError('Combined study notes must contain between 20 and 120,000 characters.', 400, 'INVALID_STUDY_MATERIAL');
+        throw new GeminiServiceError('Combined study notes must contain between 20 and 15,000 characters.', 400, 'INVALID_STUDY_MATERIAL');
     }
     return studyMaterial;
 }
@@ -165,7 +179,7 @@ function safeStringArray(value, fallback, maxItems = 5) {
  * Body: { topic, studyMaterial, questionCount, difficulty }
  * The answer key is stored in MongoDB and is not returned to the browser.
  */
-router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, res) => {
+router.post('/quizzes/generate', requireLogin, quizGenerationLimiter, async (req, res) => {
     const validation = validateQuizGenerationRequest(req.body);
 
     if (!validation.valid) {
@@ -209,7 +223,7 @@ router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, re
 });
 
 /** POST /api/ai/flashcards/generate */
-router.post('/flashcards/generate', requireLogin, generationLimiter, async (req, res) => {
+router.post('/flashcards/generate', requireLogin, flashcardGenerationLimiter, async (req, res) => {
     const validation = validateFlashcardGenerationRequest(req.body);
     if (!validation.valid) {
         return res.status(400).json({ success: false, message: validation.message });
@@ -245,9 +259,9 @@ router.get('/flashcards', requireLogin, async (req, res) => {
         const sets = await FlashcardSet.find({ userId: req.session.userId })
             .sort({ createdAt: -1 }).limit(50).select('title topic difficulty cardCount createdAt');
         return res.json({ success: true, flashcardSets: sets.map((set) => ({
-            id: set._id.toString(), title: set.title, topic: set.topic,
-            difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
-        })) });
+                id: set._id.toString(), title: set.title, topic: set.topic,
+                difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
+            })) });
     } catch (error) {
         return sendAiError(res, error);
     }
