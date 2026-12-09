@@ -95,6 +95,10 @@ const quizSchema = new mongoose.Schema({
         enum: ['easy', 'medium', 'hard'],
         required: true
     },
+    sources: [{
+        title: { type: String, required: true, maxlength: 240 },
+        url: { type: String, required: true, maxlength: 2048 }
+    }],
     questions: {
         type: [questionSchema],
         required: true,
