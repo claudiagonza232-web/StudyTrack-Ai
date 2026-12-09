@@ -9,7 +9,8 @@ const {
     generateQuiz,
     generateFlashcards,
     GeminiServiceError,
-    getRetryDelayMs
+    getRetryDelayMs,
+    parseRetryDelayMs
 } = require('../services/geminiService');
 
 function getRequestUrl(input) {
@@ -91,14 +92,30 @@ function makeGroundedResearchResponse() {
     };
 }
 
+function makeWikipediaResearchResponse() {
+    return {
+        query: {
+            pages: [{
+                pageid: 123,
+                index: 1,
+                title: 'SQL',
+                extract: 'SQL is a language for managing data in relational databases.',
+                fullurl: 'https://en.wikipedia.org/wiki/SQL'
+            }]
+        }
+    };
+}
+
 async function withMockedGemini(generatedResponse, callback) {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
     const requests = [];
 
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
     global.fetch = async (url, options) => {
         requests.push({ url, options });
         if (getRequestUrl(url).endsWith('/interactions')) {
@@ -119,6 +136,8 @@ async function withMockedGemini(generatedResponse, callback) {
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 }
 
@@ -284,9 +303,11 @@ test('Gemini service sends the documented REST structured JSON configuration', a
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
 
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
     const studyMaterial = 'A database query retrieves rows from a relational database table.';
     const expectedQuiz = makeGeneratedQuiz(5);
     const requests = [];
@@ -320,7 +341,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         const researchBody = parseJsonRequestBody(requests[0].options.body);
         assert.equal(researchBody.store, false);
         assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
-        assert.ok(researchBody.input.includes(studyMaterial));
+        assert.doesNotMatch(researchBody.input, /A database query retrieves rows/);
         assert.equal(result.sources[0].url, 'https://example.com/sql-reference');
         assert.equal(capturedRequest.options.headers['x-goog-api-key'], 'test-only-key');
         assert.match(getRequestUrl(capturedRequest.url), /test-model:generateContent/);
@@ -344,6 +365,162 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
+    }
+});
+
+test('free-key generation uses public web research without calling paid Google Search grounding', async () => {
+    const originalFetch = global.fetch;
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+    process.env.GEMINI_API_KEY = 'free-tier-test-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+
+    const requests = [];
+    global.fetch = async (url, options) => {
+        requests.push({ url: getRequestUrl(url), options });
+        if (getRequestUrl(url).startsWith('https://en.wikipedia.org/w/api.php?')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeWikipediaResearchResponse(); }
+            };
+        }
+        return makeGeminiResponse(makeGeneratedFlashcards(5));
+    };
+
+    try {
+        const result = await generateFlashcards({
+            topic: 'SQL',
+            studyMaterial: 'A database query retrieves rows from a relational database table.',
+            cardCount: 5,
+            difficulty: 'easy'
+        });
+
+        assert.equal(requests.length, 2);
+        assert.match(requests[0].url, /^https:\/\/en\.wikipedia\.org\/w\/api\.php\?/);
+        assert.doesNotMatch(requests[0].url, /database query retrieves/);
+        assert.equal(requests[0].options.headers['x-goog-api-key'], undefined);
+        assert.match(requests[1].url, /test-model:generateContent/);
+        assert.equal(result.sources[0].title, 'Wikipedia: SQL');
+        const generationBody = parseJsonRequestBody(requests[1].options.body);
+        const generationPrompt = generationBody.contents[0].parts[0].text;
+        assert.match(generationPrompt, /A database query retrieves rows/);
+        assert.match(generationPrompt, /SQL is a language for managing data/);
+    } finally {
+        global.fetch = originalFetch;
+        if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = previousKey;
+        if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+        else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
+    }
+});
+
+test('falls back to public web research when optional Gemini Search grounding returns 429', async () => {
+    const originalFetch = global.fetch;
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+    process.env.GEMINI_API_KEY = 'paid-tier-test-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
+
+    const requestedUrls = [];
+    global.fetch = async (url) => {
+        const requestUrl = getRequestUrl(url);
+        requestedUrls.push(requestUrl);
+        if (requestUrl.endsWith('/interactions')) {
+            return {
+                ok: false,
+                status: 429,
+                async json() {
+                    return { error: { message: 'Search grounding quota is unavailable.' } };
+                }
+            };
+        }
+        if (requestUrl.startsWith('https://en.wikipedia.org/w/api.php?')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeWikipediaResearchResponse(); }
+            };
+        }
+        return makeGeminiResponse(makeGeneratedFlashcards(5));
+    };
+
+    try {
+        const result = await generateFlashcards({
+            topic: 'SQL',
+            studyMaterial: 'A database query retrieves rows from a relational database table.',
+            cardCount: 5,
+            difficulty: 'easy'
+        });
+
+        assert.equal(requestedUrls.length, 3);
+        assert.ok(requestedUrls[0].endsWith('/interactions'));
+        assert.ok(requestedUrls[1].startsWith('https://en.wikipedia.org/w/api.php?'));
+        assert.match(requestedUrls[2], /test-model:generateContent/);
+        assert.equal(result.sources[0].title, 'Wikipedia: SQL');
+    } finally {
+        global.fetch = originalFetch;
+        if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = previousKey;
+        if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+        else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
+    }
+});
+
+test('reports content-generation quota separately after bounded retries', async () => {
+    const originalFetch = global.fetch;
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+    process.env.GEMINI_API_KEY = 'test-only-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
+    let generationCalls = 0;
+
+    global.fetch = async (url) => {
+        if (getRequestUrl(url).endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
+        generationCalls += 1;
+        return makeGeminiResponse(null, 429, { 'retry-after': '0' });
+    };
+
+    try {
+        await assert.rejects(
+            () => generateQuiz({
+                topic: 'SQL',
+                studyMaterial: 'A database query retrieves rows from a relational database table.',
+                questionCount: 5,
+                difficulty: 'easy'
+            }),
+            (error) => error instanceof GeminiServiceError &&
+                error.code === 'GEMINI_GENERATION_RATE_LIMITED' &&
+                error.message.includes('could not generate the study content') &&
+                error.message.includes('Provider error details are private.')
+        );
+        assert.equal(generationCalls, 3);
+    } finally {
+        global.fetch = originalFetch;
+        if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = previousKey;
+        if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+        else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 });
 
@@ -363,7 +540,7 @@ test('Gemini service creates the requested flashcards from student notes and gro
         const researchBody = parseJsonRequestBody(requests[0].options.body);
         assert.equal(researchBody.store, false);
         assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
-        assert.ok(researchBody.input.includes(studyMaterial));
+        assert.doesNotMatch(researchBody.input, /A database query retrieves rows/);
 
         const generationBody = parseJsonRequestBody(requests[1].options.body);
         const flashcardPrompt = generationBody.contents[0].parts[0].text;
@@ -416,9 +593,11 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
 
     process.env.GEMINI_API_KEY = 'server-fallback-key';
     process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
     const capturedApiKeys = [];
 
     global.fetch = async (url, options) => {
@@ -449,6 +628,8 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 });
 
@@ -456,9 +637,11 @@ test('Gemini service retries a temporary 503 response once', async () => {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
 
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
     let calls = 0;
     let generationCalls = 0;
 
@@ -493,21 +676,30 @@ test('Gemini service retries a temporary 503 response once', async () => {
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 });
 
 test('retry delay honors a numeric Retry-After value within the cap', () => {
     assert.equal(getRetryDelayMs('0', 1), 0);
     assert.equal(getRetryDelayMs('2', 1), 2000);
-    assert.equal(getRetryDelayMs('10', 1), 5000);
+    assert.equal(getRetryDelayMs('10', 1), 10000);
+    assert.equal(getRetryDelayMs('60', 1), 30000);
+    assert.equal(getRetryDelayMs(null, 2), 2000);
+    assert.equal(getRetryDelayMs(null, 1, 1500), 1500);
+    assert.equal(parseRetryDelayMs('49m30.5s'), 2970500);
+    assert.equal(parseRetryDelayMs('invalid'), null);
 });
 
 test('handles malformed generated question data instead of returning it', async () => {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
+    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
+    process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
 
     const invalidQuiz = makeGeneratedQuiz(5);
     invalidQuiz.questions[0].options = ['Same', 'Same', 'C', 'D'];
@@ -538,5 +730,7 @@ test('handles malformed generated question data instead of returning it', async 
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
+        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
+        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 });
