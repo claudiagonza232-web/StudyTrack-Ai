@@ -32,7 +32,7 @@
 
         <section class="api-key-settings" aria-labelledby="flashcard-key-heading">
             <h2 id="flashcard-key-heading">Gemini API Key</h2>
-            <p>Use your session key or configure a server key to generate grounded study material.</p>
+            <p>Use your session key or configure a server key to generate study material with web sources.</p>
             <form id="gemini-key-form">
                 <div class="form-group">
                     <label for="gemini-api-key">Your Google Gemini API key</label>
@@ -45,7 +45,7 @@
                 </div>
                 <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
             </form>
-            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault when you generate AI content. A server-configured key can be used instead. Google Search grounding may require billing to be enabled for your Gemini API project. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. A server-configured key can be used instead. Google Search grounding for Gemini 3.8 Flash requires a paid API project; if it is unavailable, MindVault uses free public Wikipedia search for web context. Your notes go to Gemini, not Wikipedia. Sources are shown with each set. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
         </section>
 
         <section class="study-set-section note-library-section">

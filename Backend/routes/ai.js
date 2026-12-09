@@ -232,7 +232,7 @@ router.post('/flashcards/generate', requireLogin, generationLimiter, async (req,
         });
         return res.status(201).json({
             success: true,
-            message: 'Your grounded AI flashcards are ready.',
+            message: 'Your AI flashcards with web sources are ready.',
             flashcardSet: toPublicFlashcardSet(set)
         });
     } catch (error) {

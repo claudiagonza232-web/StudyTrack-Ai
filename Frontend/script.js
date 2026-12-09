@@ -289,7 +289,7 @@ if (flashcardForm) {
         const button = flashcardForm.querySelector('button[type="submit"]');
         button.disabled = true;
         button.textContent = "Searching and generating...";
-        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
+        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
         try {
             const payload = await requestStudyTrackApi("/api/ai/flashcards/generate", { method: "POST", body: JSON.stringify(requestBody) });
             showFlashcardSet(payload.flashcardSet);
@@ -643,7 +643,7 @@ if (quizForm) {
 
         generateButton.disabled = true;
         generateButton.textContent = "Generating quiz...";
-        setFormMessage(quizMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
+        setFormMessage(quizMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
         quizSection.hidden = true;
         quizResult.hidden = true;
 
