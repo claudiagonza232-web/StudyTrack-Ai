@@ -198,15 +198,26 @@ async function generateJson({
             continue;
         }
 
-        console.warn('Gemini API request failed:', { status, model, attempt });
-
         if (status === 429) {
+            const providerError = await getProviderErrorDetails(response);
+            console.warn('Gemini content generation was rate limited:', {
+                status,
+                model,
+                attempt,
+                providerStatus: providerError.status || undefined,
+                providerMessage: providerError.message || undefined
+            });
+            const providerDetail = providerError.message
+                ? ` Google reported: ${providerError.message}`
+                : '';
             throw new GeminiServiceError(
-                'The AI service is receiving too many requests. Please wait a moment and try again.',
+                `Gemini could not generate the study content because its request quota or rate limit was reached. Check the Gemini model usage and limits for the Google project that owns this key; another key in the same project shares those limits. Please retry after the limit resets.${providerDetail}`,
                 429,
-                'GEMINI_RATE_LIMITED'
+                'GEMINI_GENERATION_RATE_LIMITED'
             );
         }
+
+        console.warn('Gemini API request failed:', { status, model, attempt });
 
         if (status === 401 || status === 403) {
             throw new GeminiServiceError(
