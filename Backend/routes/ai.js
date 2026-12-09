@@ -244,10 +244,12 @@ router.get('/flashcards', requireLogin, async (req, res) => {
     try {
         const sets = await FlashcardSet.find({ userId: req.session.userId })
             .sort({ createdAt: -1 }).limit(50).select('title topic difficulty cardCount createdAt');
-        return res.json({ success: true, flashcardSets: sets.map((set) => ({
-            id: set._id.toString(), title: set.title, topic: set.topic,
-            difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
-        })) });
+        return res.json({
+            success: true, flashcardSets: sets.map((set) => ({
+                id: set._id.toString(), title: set.title, topic: set.topic,
+                difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
+            }))
+        });
     } catch (error) {
         return sendAiError(res, error);
     }
@@ -350,6 +352,10 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
 
         // A grading result is still returned even if the optional AI feedback call fails.
         try {
+            if (quiz.attempts.length > 0) {
+                throw new Error('Use local feedback for retakes');
+            }
+
             const feedback = await generateQuizFeedback({
                 topic: quiz.topic,
                 difficulty: quiz.difficulty,
@@ -426,6 +432,7 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
                         {
                             $project: {
                                 _id: 0,
+                                quizId: { $toString: '$_id' },
                                 topic: '$topic',
                                 difficulty: '$difficulty',
                                 score: '$attempts.score',
@@ -480,4 +487,53 @@ router.get('/quizzes/progress', requireLogin, async (req, res) => {
         return sendAiError(res, error);
     }
 });
+
+// Retrieve a saved quiz for retaking.
+router.get('/quizzes/:quizId', requireLogin, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.quizId)) {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid quiz ID.'
+        });
+    }
+
+    try {
+        const quiz = await Quiz.findOne({
+            _id: req.params.quizId,
+            userId: req.session.userId
+        });
+
+        if (!quiz) {
+            return res.status(404).json({
+                success: false,
+                message: 'Quiz not found.'
+            });
+        }
+
+        return res.json({
+            success: true,
+            quiz: toPublicQuiz(quiz)
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Clear all saved quizzes and attempts for the signed-in user.
+router.delete('/quizzes/history', requireLogin, async (req, res) => {
+    try {
+        const result = await Quiz.deleteMany({
+            userId: req.session.userId
+        });
+
+        return res.json({
+            success: true,
+            message: 'Quiz history cleared successfully.',
+            deletedCount: result.deletedCount
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
 module.exports = router;
