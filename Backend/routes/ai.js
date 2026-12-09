@@ -3,17 +3,22 @@ const mongoose = require('mongoose');
 const { rateLimit } = require('express-rate-limit');
 
 const Quiz = require('../models/Quiz');
+const Note = require('../models/Note');
+const FlashcardSet = require('../models/FlashcardSet');
 const {
     GeminiServiceError,
     generateQuiz,
+    generateFlashcards,
     generateQuizFeedback
 } = require('../services/geminiService');
 const {
     validateQuizGenerationRequest,
+    validateFlashcardGenerationRequest,
     validateAnswerSubmission
 } = require('../utils/aiValidation');
 
 const router = express.Router();
+const MAX_COMBINED_NOTE_CHARS = 120000;
 
 // AI requests consume an external API quota, so limit repeated calls per IP.
 const generationLimiter = rateLimit({
@@ -23,7 +28,7 @@ const generationLimiter = rateLimit({
     legacyHeaders: false,
     message: {
         success: false,
-        message: 'Too many quiz generations. Please wait 15 minutes before trying again.'
+        message: 'Too many AI study set generations. Please wait 15 minutes before trying again.'
     }
 });
 
@@ -96,12 +101,45 @@ function toPublicQuiz(quiz) {
         topic: quiz.topic,
         difficulty: quiz.difficulty,
         questionCount: quiz.questions.length,
+        sources: quiz.sources || [],
         questions: quiz.questions.map((question) => ({
             id: question._id.toString(),
             question: question.question,
             options: question.options,
             topic: question.topic
         }))
+    };
+}
+
+async function buildStudyMaterial(userId, noteIds = [], supplementalMaterial = '') {
+    if (!Array.isArray(noteIds) || noteIds.length > 5 || noteIds.some((id) => typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id))) {
+        throw new GeminiServiceError('Select valid saved notes and try again.', 400, 'INVALID_NOTE_SELECTION');
+    }
+    const uniqueIds = [...new Set(noteIds.map(String))];
+    const notes = uniqueIds.length
+        ? await Note.find({ _id: { $in: uniqueIds }, userId }).select('title content')
+        : [];
+    if (notes.length !== uniqueIds.length) {
+        throw new GeminiServiceError('One or more selected notes are unavailable. Refresh your notes and try again.', 404, 'NOTE_NOT_FOUND');
+    }
+    const sections = notes.map((note) => `Saved note: ${note.title}\n${note.content}`);
+    if (supplementalMaterial) sections.push(`Additional study material\n${supplementalMaterial}`);
+    const studyMaterial = sections.join('\n\n').trim();
+    if (studyMaterial.length < 20 || studyMaterial.length > MAX_COMBINED_NOTE_CHARS) {
+        throw new GeminiServiceError('Combined study notes must contain between 20 and 120,000 characters.', 400, 'INVALID_STUDY_MATERIAL');
+    }
+    return studyMaterial;
+}
+
+function toPublicFlashcardSet(set) {
+    return {
+        id: set._id.toString(),
+        title: set.title,
+        topic: set.topic,
+        difficulty: set.difficulty,
+        cards: set.cards,
+        sources: set.sources || [],
+        createdAt: set.createdAt
     };
 }
 
@@ -141,7 +179,8 @@ router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, re
     if (apiKey === null) return;
 
     try {
-        const { topic, studyMaterial, questionCount, difficulty } = validation.value;
+        const { topic, noteIds, studyMaterial: supplementalMaterial, questionCount, difficulty } = validation.value;
+        const studyMaterial = await buildStudyMaterial(req.session.userId, noteIds, supplementalMaterial);
         const generated = await generateQuiz({
             topic,
             studyMaterial,
@@ -155,6 +194,7 @@ router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, re
             title: generated.title,
             topic,
             difficulty,
+            sources: generated.sources,
             questions: generated.questions
         });
 
@@ -163,6 +203,64 @@ router.post('/quizzes/generate', requireLogin, generationLimiter, async (req, re
             message: 'Your AI practice quiz is ready.',
             quiz: toPublicQuiz(quiz)
         });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+/** POST /api/ai/flashcards/generate */
+router.post('/flashcards/generate', requireLogin, generationLimiter, async (req, res) => {
+    const validation = validateFlashcardGenerationRequest(req.body);
+    if (!validation.valid) {
+        return res.status(400).json({ success: false, message: validation.message });
+    }
+    const apiKey = getRequestGeminiApiKey(req, res);
+    if (apiKey === null) return;
+
+    try {
+        const { topic, noteIds, studyMaterial: supplementalMaterial, cardCount, difficulty } = validation.value;
+        const studyMaterial = await buildStudyMaterial(req.session.userId, noteIds, supplementalMaterial);
+        const generated = await generateFlashcards({ topic, studyMaterial, cardCount, difficulty, apiKey });
+        const set = await FlashcardSet.create({
+            userId: req.session.userId,
+            title: generated.title,
+            topic,
+            difficulty,
+            cardCount: generated.cards.length,
+            cards: generated.cards,
+            sources: generated.sources
+        });
+        return res.status(201).json({
+            success: true,
+            message: 'Your grounded AI flashcards are ready.',
+            flashcardSet: toPublicFlashcardSet(set)
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+router.get('/flashcards', requireLogin, async (req, res) => {
+    try {
+        const sets = await FlashcardSet.find({ userId: req.session.userId })
+            .sort({ createdAt: -1 }).limit(50).select('title topic difficulty cardCount createdAt');
+        return res.json({ success: true, flashcardSets: sets.map((set) => ({
+            id: set._id.toString(), title: set.title, topic: set.topic,
+            difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
+        })) });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+router.get('/flashcards/:setId', requireLogin, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.setId)) {
+        return res.status(400).json({ success: false, message: 'Invalid flashcard set ID.' });
+    }
+    try {
+        const set = await FlashcardSet.findOne({ _id: req.params.setId, userId: req.session.userId });
+        if (!set) return res.status(404).json({ success: false, message: 'Flashcard set not found.' });
+        return res.json({ success: true, flashcardSet: toPublicFlashcardSet(set) });
     } catch (error) {
         return sendAiError(res, error);
     }

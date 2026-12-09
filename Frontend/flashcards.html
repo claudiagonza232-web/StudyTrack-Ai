@@ -7,106 +7,116 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-    <!-- Navigation -->
-     <header class="navbar">
-        <a href="dashboard.html" class="logo">
-            MindVault 💎
-        </a>
-        <nav class="nav-links">
+<header class="navbar">
+    <a href="dashboard.html" class="logo">Mind<span>Vault</span></a>
+    <nav class="nav-links">
+        <a href="dashboard.html">Dashboard</a>
+        <a href="login.html" id="logout-button" class="nav-button">Log out</a>
+    </nav>
+</header>
+<div class="dashboard-layout">
+    <aside class="sidebar">
+        <h3>Workspace</h3>
+        <nav class="sidebar-links">
             <a href="dashboard.html">Dashboard</a>
-            <a href="login.html" id="logout-button" 
-            class="nav-button">Log out</a>
+            <a href="flashcards.html" class="active">Flashcards</a>
+            <a href="quiz.html">AI Quizzes</a>
+            <a href="dashboard.html#progress">My Progress</a>
         </nav>
-     </header>
+    </aside>
+    <main class="dashboard-content">
+        <section class="flashcard-header">
+            <h1>AI Flashcards</h1>
+            <p>Build a study set from your notes, supported by current web research.</p>
+        </section>
 
-     <div class="dashboard-layout">
+        <section class="api-key-settings" aria-labelledby="flashcard-key-heading">
+            <h2 id="flashcard-key-heading">Gemini API Key</h2>
+            <p>Use your session key or configure a server key to generate grounded study material.</p>
+            <form id="gemini-key-form">
+                <div class="form-group">
+                    <label for="gemini-api-key">Your Google Gemini API key</label>
+                    <input type="password" id="gemini-api-key" name="geminiApiKey" placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false" maxlength="512">
+                </div>
+                <div class="api-key-actions">
+                    <button type="submit" class="btn-primary">Save key for this session</button>
+                    <button type="button" id="remove-gemini-key" class="btn-outline">Remove saved key</button>
+                    <span id="gemini-key-status" class="key-status">No personal key saved</span>
+                </div>
+                <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
+            </form>
+            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault when you generate AI content. A server-configured key can be used instead. Google Search grounding may require billing to be enabled for your Gemini API project. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+        </section>
 
-        <!-- Sidebar -->
-         <aside class="sidebar">
-            <h3>Workspace</h3>
+        <section class="study-set-section note-library-section">
+            <h2>Your Notes</h2>
+            <p>Upload text based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. Selected notes are sent to Google Gemini when you generate a set.</p>
+            <form id="note-upload-form" class="note-upload-form">
+                <label for="note-file">Choose a note file</label>
+                <input type="file" id="note-file" name="note" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required>
+                <button type="submit" class="btn-outline">Upload notes</button>
+                <p id="note-message" role="status" aria-live="polite"></p>
+            </form>
+            <div id="available-notes" class="available-notes" aria-label="Saved notes"></div>
+            <p class="api-key-notice">Scanned image PDFs need OCR before they can be used. Upload limit: 4 MB per file.</p>
+        </section>
 
-            <nav class="sidebar-links">
-                <a href="dashboard.html">Dashboard</a>
-                <a href="flashcards.html" class="active">
-                    Flashcards
-                </a>
-                <a href="quiz.html">AI Quizzes</a>
-                <a href="dashboard.html#progress">
-                    My Progress
-                </a>
-            </nav>
-            </aside>
+        <section class="quiz-generator flashcard-generator">
+            <h2>Create a Flashcard Set</h2>
+            <form id="flashcard-form">
+                <div class="form-group">
+                    <label for="flashcard-topic">Study topic</label>
+                    <input type="text" id="flashcard-topic" maxlength="120" placeholder="Example: Database systems" required>
+                </div>
+                <div class="form-group">
+                    <label for="flashcard-material">Additional notes (optional)</label>
+                    <textarea id="flashcard-material" rows="4" maxlength="15000" placeholder="Add more notes, or select saved notes above..."></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="flashcard-count">Number of cards</label>
+                    <select id="flashcard-count"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select>
+                </div>
+                <div class="form-group">
+                    <label for="flashcard-difficulty">Difficulty</label>
+                    <select id="flashcard-difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select>
+                </div>
+                <button type="submit" class="btn-primary">Generate AI Flashcards</button>
+                <p id="flashcard-message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
 
-            <main class="dashboard-content">
-                <section class="flashcard-header">
+        <section class="study-set-section saved-sets-section">
+            <label for="study-set">Saved flashcard sets</label>
+            <select id="study-set"><option value="">Choose a saved set</option></select>
+        </section>
 
-                    <h1>Flashcards</h1>
-                    <p> 
-                        Review important concepts and 
-                        strengthen your knowledge.
-                    </p>
-                </section>
+        <section class="flashcard-section" id="flashcard-study" hidden>
+            <h2 id="flashcard-set-title"></h2>
+            <p id="card-counter"></p>
+            <div class="flashcard" id="flashcard">
+                <p id="card-type">Question</p>
+                <h2 id="card-content"></h2>
+                <button type="button" id="flip-card" class="btn-outline">Reveal Answer</button>
+            </div>
+            <div class="flashcard-controls">
+                <button type="button" id="previous-card" class="btn-outline">Previous Card</button>
+                <button type="button" id="next-card" class="btn-primary">Next</button>
+            </div>
+        </section>
 
-                <section class="study-set-section">
-                    <label for="study-set">Select a Study Set</label>
-
-                    <select id="study-set">
-                        <option value="">Choose a study set</option>
-                        <option value="database">
-                            Database system (Sample) 
-                        </option>
-                    </select>
-                </section>
-
-                <!-- Flashcards -->
-                <section class="flashcard-section">
-                    <p id="card-counter">Flashcard 1 of 10</p>
-                    <div class="flashcard" id="flashcard">
-                        <p id="card-type">Question</p>
-
-                        <h2 id="card-content">
-                            What is a database system?
-                        </h2>
-
-                        <button type="button" id="flip-card"
-                        class="btn-outline">
-                            Reveal Answer
-                        </button>
-                    </div>
-
-                    <div class="flashcard-controls">
-
-                        <button type="button" id="previous-card"
-                        class="btn-outline">
-                        Previous Card
-                        </button>
-
-                        <button type="button" id="next-card"
-                        class="btn-primary">
-                        Next
-                        </button>
-                    </div>
-                </section> 
-
-                <!-- Study Progress -->
-                <section class="dashboard-section">
-                    <h2> Study Progress</h2>
-                    <div class="progress-card">
-                        <p id="flashcard-progress">
-                            0 out of 10 flashcard reviewed
-                        </p>
-
-                        <progress id="progress-bar"
-                            value="0" max="10">
-                        </progress>
-                    </div>
-                </section>
-
-            </main> 
-        </div>
-        
-        <script src="script.js"></script>
-
+        <section id="flashcard-sources" class="dashboard-section" hidden>
+            <h2>Web sources</h2>
+            <ul id="flashcard-source-list"></ul>
+        </section>
+        <section class="dashboard-section" id="flashcard-progress-section" hidden>
+            <h2>Study Progress</h2>
+            <div class="progress-card">
+                <p id="flashcard-progress">0 flashcards reviewed</p>
+                <progress id="progress-bar" value="0" max="1"></progress>
+            </div>
+        </section>
+    </main>
+</div>
+<script src="script.js"></script>
 </body>
 </html>
