@@ -1,6 +1,6 @@
 # MindVault
 
-MindVault is a web-based study application. Students can create an account, upload private study notes, generate Gemini flashcards and quizzes grounded in their notes and current web research, submit answers for automatic grading, and receive feedback and study recommendations.
+MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes grounded in their notes and current web research, submit answers for automatic grading, and receive feedback and study recommendations.
 
 The project is split into two main parts:
 
@@ -72,7 +72,7 @@ The frontend is located in the `Frontend/` directory. It is a collection of stat
 
 | File | Purpose |
 |---|---|
-| `Frontend/index.html` | MindVault landing page with sign-up and login links. |
+| `Frontend/index.html` | Public landing page describing MindVault and linking to sign-up and login. |
 | `Frontend/signup.html` | Registration form for username, email, password, and password confirmation. |
 | `Frontend/login.html` | Login form for existing users. |
 | `Frontend/dashboard.html` | Signed-in student's dashboard with their username, study-set summary, quiz count, average score, and the most recent recommendation available in the current browser tab. |
@@ -193,7 +193,7 @@ Flashcards follow the same note ownership and web research flow. Generated sets 
 
 1. Extract the project ZIP.
 2. Open IntelliJ IDEA Ultimate.
-3. Select **File → Open** and choose the main `StudyTrack-Ai` folder, not just `Backend` or `Frontend`.
+3. Select **File → Open** and choose the main `MindVault` folder, not just `Backend` or `Frontend`.
 4. Open the built-in Terminal with **View → Tool Windows → Terminal** or `Alt + F12`.
 5. In the terminal, change to the backend directory:
 
