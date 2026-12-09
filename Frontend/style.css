@@ -325,6 +325,97 @@ a{
     border-radius: 8px;
     font: inherit;
 }
+.note-library-section,
+.saved-sets-section{
+    margin-top: 22px;
+}
+.note-library-section h2{
+    margin-bottom: 6px;
+}
+.note-library-section > p,
+.note-upload-form > label{
+    color: #64748b;
+}
+.note-upload-form{
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 10px 16px;
+    margin: 16px 0;
+}
+.note-upload-form label{
+    grid-column: 1 / -1;
+    color: #13233e;
+    font-weight: 600;
+}
+.note-upload-form input[type="file"]{
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid #dce7f5;
+    border-radius: 8px;
+    font: inherit;
+}
+.note-upload-form p{
+    grid-column: 1 / -1;
+}
+.available-notes{
+    display: grid;
+    gap: 8px;
+    margin: 14px 0;
+}
+.saved-note-row{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #dce7f5;
+    border-radius: 8px;
+}
+.saved-note-label{
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    overflow-wrap: anywhere;
+}
+.saved-note-label input{
+    margin-top: 6px;
+}
+.note-delete-button{
+    padding: 7px 12px;
+    flex-shrink: 0;
+}
+.flashcard-generator{
+    margin-top: 22px;
+}
+.saved-sets-section select{
+    margin-top: 8px;
+}
+.flashcard-section h2{
+    margin-bottom: 10px;
+}
+.flashcard-section[hidden],
+.dashboard-section[hidden]{
+    display: none;
+}
+.api-key-actions{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+@media (max-width: 600px){
+    .note-upload-form{
+        grid-template-columns: 1fr;
+    }
+    .note-upload-form label,
+    .note-upload-form p{
+        grid-column: auto;
+    }
+    .saved-note-row{
+        align-items: flex-start;
+    }
+}
 .auth-button {
     width: 100%;
     border: 0;
@@ -600,6 +691,22 @@ button:disabled{
     min-width: 180px;
     text-align: center;
 }
+/* Forgot Password */
+.forgot-password-link {
+    text-align: right;
+    margin-bottom: 15px;
+}
+
+.forgot-password-link a {
+    color: #2563eb;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.forgot-password-link a:hover {
+    text-decoration: underline;
+}
+
 
 /* Responsive Design */
 
@@ -661,4 +768,47 @@ button:disabled{
 #quiz-answer-review .question-card p {
     margin-top: 10px;
     line-height: 1.55;
+}
+/* Quiz History */
+#quiz-history .stats-grid {
+    margin-top: 20px;
+    margin-bottom: 25px;
+}
+
+#quiz-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.history-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.history-score {
+    color: #2563eb;
+    font-size: 24px;
+    font-weight: bold;
+}
+
+.history-details {
+    color: #64748b;
+    font-size: 14px;
+    margin: 10px 0;
+}
+
+.history-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 15px;
 }
