@@ -1,6 +1,6 @@
 # MindVault
 
-MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes grounded in their notes and current web research, submit answers for automatic grading, and receive feedback and study recommendations.
+MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes grounded in their notes and web research, submit answers for automatic grading, and receive feedback and study recommendations.
 
 The project is split into two main parts:
 
@@ -19,7 +19,7 @@ The Express backend serves the frontend files from the `Frontend` directory. Dur
 - Protected dashboard, flashcard, and AI quiz pages.
 - Private PDF, TXT, and Markdown note uploads saved in MongoDB; text is extracted from text-based PDFs.
 - Saved AI flashcard sets with reveal, previous, next, review progress, and cited web sources.
-- AI-generated multiple-choice quizzes based on selected notes and current Google Search research.
+- AI-generated multiple-choice quizzes based on selected notes and sourced web research.
 - Easy, medium, and hard quiz difficulty.
 - Five, ten, or fifteen questions per quiz.
 - Structured Gemini JSON responses and server-side validation.
@@ -60,7 +60,7 @@ The Express backend serves the frontend files from the `Frontend` directory. Dur
 - Node.js built-in `fetch`; this project does **not** use the `@google/genai` npm SDK
 - JSON response formatting and server-side validation
 
-The Gemini service first uses the Interactions API with Google Search grounding to research each quiz or flashcard topic, then sends the notes and sourced research to `generateContent` for schema-constrained JSON. Generated sources are saved with each study set and shown to the student. For Gemini 3.8 Flash, Search grounding is unavailable on the Free Tier; the paid tier currently includes 5,000 Search requests per month and then charges per request. Check [Google's current pricing](https://ai.google.dev/gemini-api/docs/pricing) before enabling it. See [Google Search grounding](https://ai.google.dev/gemini-api/docs/google-search) and [structured outputs](https://ai.google.dev/gemini-api/docs/structured-output).
+By default, MindVault searches Wikipedia's public API for relevant page extracts, then sends the student's notes and retrieved research to Gemini `generateContent` for schema-constrained JSON. This keeps free API keys from making a paid-only Google Search grounding request. Operators with a paid Gemini API project can opt into Google Search grounding by setting `GEMINI_GOOGLE_SEARCH_ENABLED=true`; MindVault falls back to Wikipedia if Google Search is unavailable. The user's notes and Gemini key are never sent to Wikipedia. Generated sources are saved with each study set and shown to the student. See [Google's current pricing](https://ai.google.dev/gemini-api/docs/pricing), [Google Search grounding](https://ai.google.dev/gemini-api/docs/google-search), and [MediaWiki search](https://www.mediawiki.org/wiki/API:Search).
 
 ---
 
@@ -162,7 +162,7 @@ Backend/
 1. The student uploads notes or selects saved notes and enters a topic on `quiz.html`.
 2. The backend checks note ownership, loads the selected note text, and combines it with optional extra notes.
 3. `Backend/routes/ai.js` checks that the user is signed in and validates the request.
-4. Gemini Search grounding gathers current web research and citations for the topic.
+4. By default, the service searches public Wikipedia page extracts using only the topic. If the operator enables Gemini Search grounding, it tries Google Search first and falls back to Wikipedia when unavailable. Notes are not sent to Wikipedia.
 5. The service sends notes and sourced research to Gemini for structured JSON generation, then validates the quiz.
 6. The backend stores the quiz and citations in MongoDB with its owner, questions, answer key, explanations, and topic labels.
 7. The backend returns the quiz questions, options, and citations. Correct answers and explanations stay private until submission.
@@ -225,6 +225,7 @@ DB_NAME=studytrack
 SESSION_SECRET=<random_secret_at_least_32_characters>
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
+GEMINI_GOOGLE_SEARCH_ENABLED=false
 APP_BASE_URL=http://localhost:3000
 RESEND_API_KEY=
 PASSWORD_RESET_FROM=
@@ -239,8 +240,9 @@ Environment variable reference:
 | `MONGO_URI` | Yes | MongoDB connection string copied from the Atlas cluster's Connect → Drivers screen. Use the database user's credentials, not the Atlas website login. URL-encode special characters in the username or password. |
 | `DB_NAME` | No | MongoDB database name. Defaults to `studytrack` to keep using the project's existing database. |
 | `SESSION_SECRET` | Yes | Random secret used to sign Express sessions. Use at least 32 characters. |
-| `GEMINI_API_KEY` | Recommended for deployment | Optional server-wide Gemini key. A student's personal key takes priority when supplied. Google Search grounding must be enabled for the key's Google AI project. |
+| `GEMINI_API_KEY` | Recommended for deployment | Optional server-wide Gemini key. A student's personal key takes priority when supplied. |
 | `GEMINI_MODEL` | No | Gemini model name. Defaults to `gemini-3.8-flash`. |
+| `GEMINI_GOOGLE_SEARCH_ENABLED` | No | Defaults to `false`, using free public Wikipedia research. Set to `true` only when the Google project has Search grounding access; unavailable Search requests fall back to Wikipedia. |
 | `APP_BASE_URL` | Required for password reset | Public origin used to create password-reset links, such as `https://mindvault.example.com`. Use the local URL shown above during development. |
 | `RESEND_API_KEY` | Required for password reset | API key for the Resend email service. The server uses it only to send reset emails. |
 | `PASSWORD_RESET_FROM` | Required for password reset | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
@@ -389,7 +391,7 @@ The response includes the quiz ID, title, topic, difficulty, question IDs, quest
 - `GET /api/ai/flashcards` lists the signed-in user's sets.
 - `GET /api/ai/flashcards/:setId` returns one of the signed-in user's saved sets, including web sources.
 
-Both flashcards and quizzes use Gemini Google Search grounding for current web research and retain the citations returned with the study set.
+Both flashcards and quizzes use public Wikipedia search by default and retain its citations. Gemini Google Search grounding is an optional paid-project setting.
 
 ## Submit quiz answers
 
@@ -480,7 +482,7 @@ The current server serves the frontend and backend from the same origin. Create 
 | Start Command | `cd Backend && npm start` |
 | Health Check Path | `/api/health` |
 
-Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_BASE_URL` (the deployed HTTPS origin), `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` (a sender verified with Resend). Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. Enable Google Search grounding for the Gemini API project; current Google Search grounding availability and pricing can depend on the project's billing tier and model.
+Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_BASE_URL` (the deployed HTTPS origin), `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` (a sender verified with Resend). Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
 
 Keep the `Frontend/` directory beside `Backend/` in the repository: Render must include both directories because Express serves `../Frontend` at runtime. In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [monorepo guide](https://render.com/docs/monorepo-support), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
 
@@ -503,7 +505,7 @@ In production, the server sets secure session cookies and trusts one reverse pro
 ## Notes and Current Scope
 
 - Uploaded notes are limited to PDF, TXT, and Markdown files up to 4 MB; each extracted note is limited to 120,000 characters. Scanned image PDFs need OCR before upload.
-- Search grounding may require Google billing to be enabled. The grounding request and structured JSON generation are separate Gemini calls for each quiz or flashcard set.
+- Free users get Wikipedia web research by default and need only one Gemini model-generation request for each set. Optional Google Search grounding requires a paid Gemini API project and falls back to Wikipedia when unavailable.
 - The app does not yet generate a multi-week study roadmap.
 - The dashboard loads persisted quiz attempts and uploaded-note counts for the signed-in user.
 - Automated tests do not replace testing with a real MongoDB Atlas connection and a valid Gemini API key.

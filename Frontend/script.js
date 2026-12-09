@@ -23,6 +23,19 @@ const MIND_VAULT_API_BASE_URL = (
 ).replace(/\/$/, "");
 
 const GEMINI_SESSION_KEY = "mindVaultGeminiApiKey";
+const LEGACY_GEMINI_SESSION_KEY = "studyTrackGeminiApiKey";
+
+function getSavedGeminiApiKey() {
+    let apiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
+    if (!apiKey) {
+        apiKey = sessionStorage.getItem(LEGACY_GEMINI_SESSION_KEY);
+        if (apiKey) {
+            sessionStorage.setItem(GEMINI_SESSION_KEY, apiKey);
+            sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
+        }
+    }
+    return apiKey || "";
+}
 
 async function requestStudyTrackApi(endpoint, options = {}) {
     const headers = {
@@ -35,7 +48,7 @@ async function requestStudyTrackApi(endpoint, options = {}) {
 
     // Personal API keys are attached only to this app's AI endpoints.
     if (endpoint.startsWith("/api/ai/")) {
-        const personalApiKey = sessionStorage.getItem(GEMINI_SESSION_KEY);
+        const personalApiKey = getSavedGeminiApiKey();
         if (personalApiKey) {
             headers["x-gemini-api-key"] = personalApiKey;
         }
@@ -289,7 +302,7 @@ if (flashcardForm) {
         const button = flashcardForm.querySelector('button[type="submit"]');
         button.disabled = true;
         button.textContent = "Searching and generating...";
-        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
+        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
         try {
             const payload = await requestStudyTrackApi("/api/ai/flashcards/generate", { method: "POST", body: JSON.stringify(requestBody) });
             showFlashcardSet(payload.flashcardSet);
@@ -489,7 +502,7 @@ const geminiKeyMessage = document.getElementById("gemini-key-message");
 function updateGeminiKeyStatus(message = "") {
     if (!geminiKeyStatus) return;
 
-    const hasPersonalKey = Boolean(sessionStorage.getItem(GEMINI_SESSION_KEY));
+    const hasPersonalKey = Boolean(getSavedGeminiApiKey());
     geminiKeyStatus.textContent = hasPersonalKey
         ? "Personal key saved for this tab"
         : "No personal key saved";
@@ -519,6 +532,7 @@ if (geminiKeyForm && geminiKeyInput) {
         }
 
         sessionStorage.setItem(GEMINI_SESSION_KEY, apiKey);
+        sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
         geminiKeyInput.value = "";
         updateGeminiKeyStatus("Your personal Gemini API key is saved for this tab.");
     });
@@ -527,6 +541,7 @@ if (geminiKeyForm && geminiKeyInput) {
 if (removeGeminiKeyButton) {
     removeGeminiKeyButton.addEventListener("click", function () {
         sessionStorage.removeItem(GEMINI_SESSION_KEY);
+        sessionStorage.removeItem(LEGACY_GEMINI_SESSION_KEY);
         if (geminiKeyInput) geminiKeyInput.value = "";
         updateGeminiKeyStatus("Your personal API key has been removed from this tab.");
     });
@@ -643,7 +658,7 @@ if (quizForm) {
 
         generateButton.disabled = true;
         generateButton.textContent = "Generating quiz...";
-        setFormMessage(quizMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
+        setFormMessage(quizMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
         quizSection.hidden = true;
         quizResult.hidden = true;
 
