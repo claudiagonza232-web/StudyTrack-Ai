@@ -435,7 +435,7 @@ if (studySetCount) {
     studySetCount.textContent = "0";
     requestStudyTrackApi("/api/notes").then((payload) => {
         studySetCount.textContent = String(payload.notes?.length || 0);
-    }).catch(() => {});
+    }).catch(() => { });
 }
 async function loadQuizProgress() {
     try {
@@ -453,18 +453,18 @@ async function loadQuizProgress() {
                 : "-";
         }
         // Quiz History Statistics
-const historyQuizCount = document.getElementById("history-quiz-count");
-const historyAverageScore = document.getElementById("history-average-score");
+        const historyQuizCount = document.getElementById("history-quiz-count");
+        const historyAverageScore = document.getElementById("history-average-score");
 
-if (historyQuizCount) {
-    historyQuizCount.textContent = data.quizCount;
-}
+        if (historyQuizCount) {
+            historyQuizCount.textContent = data.quizCount;
+        }
 
-if (historyAverageScore) {
-    historyAverageScore.textContent = data.averageScore !== null
-        ? `${data.averageScore}%`
-        : "-";
-}
+        if (historyAverageScore) {
+            historyAverageScore.textContent = data.averageScore !== null
+                ? `${data.averageScore}%`
+                : "-";
+        }
         if (aiRecommendation && data.recommendations.length > 0) {
             aiRecommendation.textContent = data.recommendations.join(" ");
         }
@@ -767,30 +767,64 @@ if (logoutButton) {
     });
 }
 
+
 // Quiz History
 const quizHistoryList = document.getElementById("quiz-history-list");
-
 async function loadQuizHistory() {
     if (!quizHistoryList) return;
 
     try {
         const data = await requestStudyTrackApi("/api/ai/quizzes/history");
-        const attempts = data.attempts;
+        const attempts = data.attempts || [];
 
         quizHistoryList.replaceChildren();
+
+        const bestScore = document.getElementById("history-best-score");
+
+        if (bestScore) {
+            bestScore.textContent = data.bestScore != null
+                ? `${data.bestScore}%`
+                : "-";
+        }
 
         if (attempts.length === 0) {
             quizHistoryList.textContent = "No completed quizzes yet.";
             return;
         }
 
-        const bestScore = document.getElementById("history-best-score");
+        // Clear Quiz History button
+        const clearButton = document.createElement("button");
 
-        if (bestScore) {
-            bestScore.textContent = data.bestScore !== null
-                ? `${data.bestScore}%`
-                : "-";
-        }
+        clearButton.type = "button";
+        clearButton.className = "btn-outline";
+        clearButton.textContent = "Clear Quiz History";
+        clearButton.style.color = "#dc2626";
+        clearButton.style.marginBottom = "16px";
+
+        clearButton.addEventListener("click", async () => {
+            const confirmed = window.confirm(
+                "Permanently delete all your saved quizzes and quiz history? This cannot be undone."
+            );
+
+            if (!confirmed) return;
+
+            clearButton.disabled = true;
+
+            try {
+                await requestStudyTrackApi(
+                    "/api/ai/quizzes/history",
+                    { method: "DELETE" }
+                );
+
+                window.location.reload();
+
+            } catch (error) {
+                alert(error.message || "Unable to clear quiz history.");
+                clearButton.disabled = false;
+            }
+        });
+
+        quizHistoryList.appendChild(clearButton);
 
         attempts.forEach(attempt => {
             const card = document.createElement("article");
@@ -810,14 +844,30 @@ async function loadQuizHistory() {
 
             const details = document.createElement("p");
             details.className = "history-details";
+
             details.textContent =
                 `${attempt.difficulty} · ${new Date(attempt.submittedAt).toLocaleDateString()}`;
 
             const results = document.createElement("p");
+
             results.textContent =
                 `${attempt.correctCount} out of ${attempt.totalQuestions} questions correct`;
 
-            card.append(header, details, results);
+            const retakeButton = document.createElement("button");
+
+            retakeButton.type = "button";
+            retakeButton.className = "btn-outline";
+            retakeButton.textContent = "Retake Quiz";
+            retakeButton.style.marginTop = "10px";
+
+            retakeButton.disabled = !attempt.quizId;
+
+            retakeButton.addEventListener("click", () => {
+                window.location.href =
+                    `quiz.html?retake=${encodeURIComponent(attempt.quizId)}`;
+            });
+
+            card.append(header, details, results, retakeButton);
             quizHistoryList.appendChild(card);
         });
 
@@ -830,6 +880,49 @@ async function loadQuizHistory() {
 if (quizHistoryList) {
     loadQuizHistory();
 }
+
+// Load a previously saved quiz without generating new questions.
+async function loadRetakeQuiz() {
+    if (!quizForm || !quizSection) return;
+
+    const quizId = new URLSearchParams(
+        window.location.search
+    ).get("retake");
+
+    if (!quizId) return;
+
+    const quizMessage = document.getElementById("quiz-message");
+    const generateButton = quizForm.querySelector('button[type="submit"]');
+
+    if (generateButton) generateButton.disabled = true;
+
+    try {
+        const payload = await requestStudyTrackApi(
+            `/api/ai/quizzes/${encodeURIComponent(quizId)}`
+        );
+
+        activeQuiz = payload.quiz;
+
+        displayQuestions(activeQuiz);
+
+        quizSection.hidden = false;
+        quizResult.hidden = true;
+        submitQuiz.disabled = false;
+
+        setFormMessage(
+            quizMessage,
+            `Retaking your saved quiz: ${activeQuiz.topic}`
+        );
+
+        quizSection.scrollIntoView({ behavior: "smooth" });
+
+    } catch (error) {
+        setFormMessage(quizMessage, error.message, true);
+    } finally {
+        if (generateButton) generateButton.disabled = false;
+    }
+}
+loadRetakeQuiz();
 
 // Forgot Password
 const forgotPasswordForm = document.getElementById("forgot-password-form");
