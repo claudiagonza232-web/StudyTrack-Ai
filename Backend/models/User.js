@@ -21,6 +21,18 @@ const userSchema = new mongoose.Schema({
     passwordHash: {
         type: String,
         required: true
+    },
+
+    passwordResetTokenHash: {
+        type: String,
+        unique: true,
+        sparse: true,
+        select: false
+    },
+
+    passwordResetExpiresAt: {
+        type: Date,
+        select: false
     }
 },
     {

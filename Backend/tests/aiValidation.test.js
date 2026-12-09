@@ -2,10 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
     validateQuizGenerationRequest,
+    validateFlashcardGenerationRequest,
     validateAnswerSubmission
 } = require('../utils/aiValidation');
 const {
     generateQuiz,
+    generateFlashcards,
     GeminiServiceError,
     getRetryDelayMs
 } = require('../services/geminiService');
@@ -33,6 +35,16 @@ function makeGeneratedQuiz(questionCount = 5) {
             correctAnswer: 0,
             explanation: 'The notes identify this as the correct choice.',
             topic: 'SQL'
+        }))
+    };
+}
+
+function makeGeneratedFlashcards(cardCount = 5) {
+    return {
+        title: 'SQL Basics Flashcards',
+        cards: Array.from({ length: cardCount }, (_, index) => ({
+            question: `Flashcard question ${index + 1}?`,
+            answer: `Flashcard answer ${index + 1}.`
         }))
     };
 }
@@ -77,6 +89,37 @@ function makeGroundedResearchResponse() {
             }]
         }]
     };
+}
+
+async function withMockedGemini(generatedResponse, callback) {
+    const originalFetch = global.fetch;
+    const previousKey = process.env.GEMINI_API_KEY;
+    const previousModel = process.env.GEMINI_MODEL;
+    const requests = [];
+
+    process.env.GEMINI_API_KEY = 'test-only-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    global.fetch = async (url, options) => {
+        requests.push({ url, options });
+        if (getRequestUrl(url).endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
+        return makeGeminiResponse(generatedResponse);
+    };
+
+    try {
+        return await callback(requests);
+    } finally {
+        global.fetch = originalFetch;
+        if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = previousKey;
+        if (previousModel === undefined) delete process.env.GEMINI_MODEL;
+        else process.env.GEMINI_MODEL = previousModel;
+    }
 }
 
 test('accepts valid quiz generation preferences', () => {
@@ -127,6 +170,59 @@ test('rejects malformed or missing quiz input', () => {
         topic: 'SQL',
         studyMaterial: 'A database query retrieves rows from a table.',
         questionCount: 5,
+        difficulty: 'expert'
+    }).valid, false);
+});
+
+test('accepts valid flashcard generation preferences using selected notes', () => {
+    const result = validateFlashcardGenerationRequest({
+        topic: 'Database Systems',
+        noteIds: ['note-1'],
+        cardCount: '10',
+        difficulty: 'MEDIUM'
+    });
+
+    assert.equal(result.valid, true);
+    assert.deepEqual(result.value, {
+        topic: 'Database Systems',
+        studyMaterial: '',
+        noteIds: ['note-1'],
+        cardCount: 10,
+        difficulty: 'medium'
+    });
+});
+
+test('rejects invalid flashcard generation preferences', () => {
+    assert.equal(validateFlashcardGenerationRequest(null).valid, false);
+    assert.equal(validateFlashcardGenerationRequest([]).valid, false);
+
+    const unsupportedCount = validateFlashcardGenerationRequest({
+        topic: 'SQL',
+        studyMaterial: 'A database query retrieves rows from a relational table.',
+        cardCount: 7,
+        difficulty: 'easy'
+    });
+    assert.equal(unsupportedCount.valid, false);
+    assert.match(unsupportedCount.message, /5, 10, or 15/);
+
+    assert.equal(validateFlashcardGenerationRequest({
+        topic: 'SQL',
+        studyMaterial: 'Short notes',
+        cardCount: 5,
+        difficulty: 'easy'
+    }).valid, false);
+
+    assert.equal(validateFlashcardGenerationRequest({
+        topic: 'SQL',
+        noteIds: ['1', '2', '3', '4', '5', '6'],
+        cardCount: 5,
+        difficulty: 'easy'
+    }).valid, false);
+
+    assert.equal(validateFlashcardGenerationRequest({
+        topic: 'SQL',
+        studyMaterial: 'A database query retrieves rows from a relational table.',
+        cardCount: 5,
         difficulty: 'expert'
     }).valid, false);
 });
@@ -191,6 +287,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
 
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
+    const studyMaterial = 'A database query retrieves rows from a relational database table.';
     const expectedQuiz = makeGeneratedQuiz(5);
     const requests = [];
     let capturedRequest;
@@ -211,7 +308,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
     try {
         const result = await generateQuiz({
             topic: 'SQL',
-            studyMaterial: 'A database query retrieves rows from a relational database table.',
+            studyMaterial,
             questionCount: 5,
             difficulty: 'easy'
         });
@@ -223,6 +320,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         const researchBody = parseJsonRequestBody(requests[0].options.body);
         assert.equal(researchBody.store, false);
         assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
+        assert.ok(researchBody.input.includes(studyMaterial));
         assert.equal(result.sources[0].url, 'https://example.com/sql-reference');
         assert.equal(capturedRequest.options.headers['x-goog-api-key'], 'test-only-key');
         assert.match(getRequestUrl(capturedRequest.url), /test-model:generateContent/);
@@ -237,6 +335,9 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.properties.correctAnswer.type, 'integer');
         assert.equal(Object.hasOwn(requestBody.generationConfig, 'temperature'), false);
         assert.equal(requestBody.contents[0].role, 'user');
+        const quizPrompt = requestBody.contents[0].parts[0].text;
+        assert.ok(quizPrompt.includes(studyMaterial));
+        assert.ok(quizPrompt.includes('Current study research summary from the web.'));
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -244,6 +345,71 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
     }
+});
+
+test('Gemini service creates the requested flashcards from student notes and grounded web research', async () => {
+    const studyMaterial = 'A database query retrieves rows from a relational database table.';
+    const expectedFlashcards = makeGeneratedFlashcards(5);
+
+    await withMockedGemini(expectedFlashcards, async (requests) => {
+        const result = await generateFlashcards({
+            topic: 'SQL',
+            studyMaterial,
+            cardCount: 5,
+            difficulty: 'medium'
+        });
+
+        assert.equal(requests.length, 2);
+        const researchBody = parseJsonRequestBody(requests[0].options.body);
+        assert.equal(researchBody.store, false);
+        assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
+        assert.ok(researchBody.input.includes(studyMaterial));
+
+        const generationBody = parseJsonRequestBody(requests[1].options.body);
+        const flashcardPrompt = generationBody.contents[0].parts[0].text;
+        assert.ok(flashcardPrompt.includes('exactly 5 medium-difficulty flashcards'));
+        assert.ok(flashcardPrompt.includes(studyMaterial));
+        assert.ok(flashcardPrompt.includes('Current study research summary from the web.'));
+        assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.type, 'array');
+        assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.items.properties.question.type, 'string');
+        assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.items.properties.answer.type, 'string');
+
+        assert.equal(result.title, expectedFlashcards.title);
+        assert.deepEqual(result.cards, expectedFlashcards.cards);
+        assert.equal(result.cards.length, 5);
+        assert.deepEqual(result.sources, [{
+            title: 'Official SQL Reference',
+            url: 'https://example.com/sql-reference'
+        }]);
+    });
+});
+
+test('Gemini service rejects flashcards with the wrong count or invalid card content', async () => {
+    await withMockedGemini(makeGeneratedFlashcards(4), async () => {
+        await assert.rejects(
+            () => generateFlashcards({
+                topic: 'SQL',
+                studyMaterial: 'A database query retrieves rows from a relational database table.',
+                cardCount: 5,
+                difficulty: 'easy'
+            }),
+            (error) => error instanceof GeminiServiceError && error.code === 'GEMINI_INVALID_FLASHCARDS'
+        );
+    });
+
+    const invalidFlashcards = makeGeneratedFlashcards(5);
+    invalidFlashcards.cards[0].answer = ' ';
+    await withMockedGemini(invalidFlashcards, async () => {
+        await assert.rejects(
+            () => generateFlashcards({
+                topic: 'SQL',
+                studyMaterial: 'A database query retrieves rows from a relational database table.',
+                cardCount: 5,
+                difficulty: 'easy'
+            }),
+            (error) => error instanceof GeminiServiceError && error.code === 'GEMINI_INVALID_FLASHCARD'
+        );
+    });
 });
 
 test('Gemini service prioritizes a user-provided key over the server fallback key', async () => {
