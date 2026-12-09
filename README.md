@@ -457,14 +457,14 @@ The current server serves the frontend and backend from the same origin. Create 
 
 | Setting | Value |
 |---|---|
-| Root Directory | `Backend` |
-| Build Command | `npm install` |
-| Start Command | `npm start` |
+| Root Directory | Repository root (leave blank) |
+| Build Command | `cd Backend && npm install` |
+| Start Command | `cd Backend && npm start` |
 | Health Check Path | `/api/health` |
 
 Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, and `GEMINI_API_KEY`. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. Enable Google Search grounding for the Gemini API project; current Google Search grounding availability and pricing can depend on the project's billing tier and model.
 
-In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Keep the `Frontend/` directory in its current relative location so Express can serve it. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
+Keep the `Frontend/` directory beside `Backend/` in the repository: Render must include both directories because Express serves `../Frontend` at runtime. In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [monorepo guide](https://render.com/docs/monorepo-support), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
 
 Configure the hosting environment with:
 
@@ -475,10 +475,7 @@ Configure the hosting environment with:
 - `GEMINI_API_KEY` (recommended server key for Google Search grounding)
 - Optionally `GEMINI_MODEL`
 
-Typical commands, run from `Backend/`:
-
-- Install command: `npm install`
-- Start command: `npm start`
+The commands above run from the repository root. If you open a shell in `Backend/` instead, use `npm install` and `npm start` there.
 
 In production, the server sets secure session cookies and trusts one reverse proxy because hosting platforms commonly terminate HTTPS at the proxy. Use HTTPS for the deployed site. Do not deploy the `test` / `test` demonstration account to a public application unless the course requires it, and remove or disable it after grading.
 

@@ -47,6 +47,24 @@ function makeGeminiResponse(jsonObject, status = 200, headers = {}) {
     };
 }
 
+function makeGroundedResearchResponse() {
+    return {
+        output_text: 'Current study research summary from the web.',
+        steps: [{
+            type: 'model_output',
+            content: [{
+                type: 'text',
+                text: 'Current study research summary from the web.',
+                annotations: [{
+                    type: 'url_citation',
+                    title: 'Official SQL Reference',
+                    url: 'https://example.com/sql-reference'
+                }]
+            }]
+        }]
+    };
+}
+
 test('accepts valid quiz generation preferences', () => {
     const result = validateQuizGenerationRequest({
         topic: 'Database Systems',
@@ -160,9 +178,18 @@ test('Gemini service sends the documented REST structured JSON configuration', a
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
     const expectedQuiz = makeGeneratedQuiz(5);
+    const requests = [];
     let capturedRequest;
 
     global.fetch = async (url, options) => {
+        requests.push({ url, options });
+        if (url.endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
         capturedRequest = { url, options };
         return makeGeminiResponse(expectedQuiz);
     };
@@ -177,6 +204,12 @@ test('Gemini service sends the documented REST structured JSON configuration', a
 
         assert.equal(result.title, 'SQL Basics');
         assert.equal(result.questions.length, 5);
+        assert.equal(requests.length, 2);
+        assert.equal(requests[0].options.headers['x-goog-api-key'], 'test-only-key');
+        const researchBody = JSON.parse(requests[0].options.body);
+        assert.equal(researchBody.store, false);
+        assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
+        assert.equal(result.sources[0].url, 'https://example.com/sql-reference');
         assert.equal(capturedRequest.options.headers['x-goog-api-key'], 'test-only-key');
         assert.match(capturedRequest.url, /test-model:generateContent/);
 
@@ -206,10 +239,17 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
 
     process.env.GEMINI_API_KEY = 'server-fallback-key';
     process.env.GEMINI_MODEL = 'test-model';
-    let capturedApiKey;
+    const capturedApiKeys = [];
 
-    global.fetch = async (_url, options) => {
-        capturedApiKey = options.headers['x-goog-api-key'];
+    global.fetch = async (url, options) => {
+        capturedApiKeys.push(options.headers['x-goog-api-key']);
+        if (url.endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
         return makeGeminiResponse(makeGeneratedQuiz(5));
     };
 
@@ -222,7 +262,7 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
             apiKey: 'personal-user-key'
         });
 
-        assert.equal(capturedApiKey, 'personal-user-key');
+        assert.deepEqual(capturedApiKeys, ['personal-user-key', 'personal-user-key']);
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -240,10 +280,19 @@ test('Gemini service retries a temporary 503 response once', async () => {
     process.env.GEMINI_API_KEY = 'test-only-key';
     process.env.GEMINI_MODEL = 'test-model';
     let calls = 0;
+    let generationCalls = 0;
 
-    global.fetch = async () => {
+    global.fetch = async (url) => {
         calls += 1;
-        if (calls === 1) return makeGeminiResponse(null, 503, { 'retry-after': '0' });
+        if (url.endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
+        generationCalls += 1;
+        if (generationCalls === 1) return makeGeminiResponse(null, 503, { 'retry-after': '0' });
         return makeGeminiResponse(makeGeneratedQuiz(5));
     };
 
@@ -255,7 +304,8 @@ test('Gemini service retries a temporary 503 response once', async () => {
             difficulty: 'easy'
         });
 
-        assert.equal(calls, 2);
+        assert.equal(calls, 3);
+        assert.equal(generationCalls, 2);
         assert.equal(result.questions.length, 5);
     } finally {
         global.fetch = originalFetch;
@@ -281,7 +331,16 @@ test('handles malformed generated question data instead of returning it', async 
 
     const invalidQuiz = makeGeneratedQuiz(5);
     invalidQuiz.questions[0].options = ['Same', 'Same', 'C', 'D'];
-    global.fetch = async () => makeGeminiResponse(invalidQuiz);
+    global.fetch = async (url) => {
+        if (url.endsWith('/interactions')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeGroundedResearchResponse(); }
+            };
+        }
+        return makeGeminiResponse(invalidQuiz);
+    };
 
     try {
         await assert.rejects(
