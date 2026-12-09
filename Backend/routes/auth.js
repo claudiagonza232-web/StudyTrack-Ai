@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
 const { createHash, randomBytes } = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
 const User = require('../models/User');
@@ -39,54 +40,79 @@ const passwordResetSubmitLimiter = rateLimit({
 });
 
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
-const PASSWORD_RESET_EMAIL_ENDPOINT = 'https://api.resend.com/emails';
 
 function hashPasswordResetToken(token) {
     return createHash('sha256').update(token).digest('hex');
 }
 
 function getPasswordResetEmailSettings() {
-    const apiKey = (process.env.RESEND_API_KEY || '').trim();
-    const from = (process.env.PASSWORD_RESET_FROM || '').trim();
-    const configuredBaseUrl = (process.env.APP_BASE_URL || '').trim();
-    if (!apiKey || !from || !configuredBaseUrl) return null;
+    const host = (process.env.SMTP_HOST || '').trim();
+    const port = Number(process.env.SMTP_PORT || 587);
+    const user = (process.env.SMTP_USER || '').trim();
+    const pass = process.env.SMTP_PASS || '';
+    const configuredBaseUrl = (
+        process.env.APP_URL ||
+        process.env.APP_BASE_URL ||
+        ''
+    ).trim();
+
+    if (!host || !user || !pass || !configuredBaseUrl) {
+        return null;
+    }
+
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return null;
+    }
 
     try {
         const baseUrl = new URL(configuredBaseUrl);
+
         if (
             !['http:', 'https:'].includes(baseUrl.protocol) ||
             baseUrl.username ||
             baseUrl.password ||
-            (process.env.NODE_ENV === 'production' && baseUrl.protocol !== 'https:')
+            (process.env.NODE_ENV === 'production' &&
+                baseUrl.protocol !== 'https:')
         ) {
             return null;
         }
-        return { apiKey, from, baseUrl: baseUrl.origin };
+
+        return {
+            host,
+            port,
+            user,
+            pass,
+            from: user,
+            baseUrl: baseUrl.origin
+        };
     } catch {
         return null;
     }
 }
 
-async function sendPasswordResetEmail({ apiKey, from, to, resetUrl }) {
-    const response = await fetch(PASSWORD_RESET_EMAIL_ENDPOINT, {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
+async function sendPasswordResetEmail({
+    host, port, user, pass, from, to, resetUrl
+}) {
+    const transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        requireTLS: port !== 465,
+        auth: {
+            user,
+            pass
         },
-        body: JSON.stringify({
-            from,
-            to: [to],
-            subject: 'Reset your MindVault password',
-            text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`
-        }),
-        signal: AbortSignal.timeout(10_000)
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000
     });
 
-    await response.arrayBuffer();
-    if (!response.ok) {
-        throw new Error(`Password reset email provider returned ${response.status}.`);
-    }
+    await transporter.sendMail({
+        from,
+        to,
+        subject: 'Reset your MindVault password',
+        text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`
+    });
 }
 
 router.post('/signup', signupLimiter, async (req, res) => {
@@ -277,7 +303,7 @@ router.get('/me', async (req, res) => {
 
         const user = await User.findById(req.session.userId).select('username email');
         if (!user) {
-            req.session.destroy(() => {});
+            req.session.destroy(() => { });
             return res.status(401).json({ message: 'Your account could not be found. Please log in again.' });
         }
 
