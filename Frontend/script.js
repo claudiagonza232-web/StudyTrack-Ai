@@ -728,11 +728,6 @@ if (submitQuiz) {
             displayQuestionReview(result.questionResults);
             quizResult.hidden = false;
 
-            const completedQuizzes = Number(sessionStorage.getItem("quizCount") || 0) + 1;
-            const previousTotal = Number(sessionStorage.getItem("totalScore") || 0);
-            sessionStorage.setItem("quizCount", String(completedQuizzes));
-            sessionStorage.setItem("totalScore", String(previousTotal + result.score));
-            sessionStorage.setItem("studyRecommendation", result.recommendations.join(" "));
         } catch (error) {
             setFormMessage(document.getElementById("quiz-message"), error.message, true);
             submitQuiz.disabled = false;
@@ -792,8 +787,9 @@ async function loadQuizHistory() {
         const bestScore = document.getElementById("history-best-score");
 
         if (bestScore) {
-            bestScore.textContent =
-                `${Math.max(...attempts.map(attempt => attempt.score))}%`;
+            bestScore.textContent = data.bestScore !== null
+                ? `${data.bestScore}%`
+                : "-";
         }
 
         attempts.forEach(attempt => {
@@ -856,7 +852,7 @@ if (forgotPasswordForm) {
 
         } catch (error) {
             setFormMessage(forgotPasswordMessage,
-                "Unable to send reset link. Please try again.", true);
+                error.message || "Unable to send reset link. Please try again.", true);
         }
     });
 }
@@ -905,7 +901,7 @@ if (resetPasswordForm) {
 
         } catch (error) {
             setFormMessage(resetPasswordMessage,
-                "Unable to reset password. Request a new reset link.", true);
+                error.message || "Unable to reset password. Request a new reset link.", true);
         }
     });
 }

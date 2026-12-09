@@ -1,5 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const nodemailer = require('nodemailer');
+const { createHash, randomBytes } = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
 const User = require('../models/User');
 
@@ -20,6 +22,98 @@ const loginLimiter = rateLimit({
     legacyHeaders: false,
     message: { message: 'Too many login attempts. Please wait 15 minutes and try again.' }
 });
+
+const passwordResetRequestLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { message: 'Too many password reset requests. Please try again later.' }
+});
+
+const passwordResetSubmitLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { message: 'Too many password reset attempts. Please request a new link later.' }
+});
+
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+
+function hashPasswordResetToken(token) {
+    return createHash('sha256').update(token).digest('hex');
+}
+
+function getPasswordResetEmailSettings() {
+    const host = (process.env.SMTP_HOST || '').trim();
+    const port = Number(process.env.SMTP_PORT || 587);
+    const user = (process.env.SMTP_USER || '').trim();
+    const pass = process.env.SMTP_PASS || '';
+    const configuredBaseUrl = (
+        process.env.APP_URL ||
+        process.env.APP_BASE_URL ||
+        ''
+    ).trim();
+
+    if (!host || !user || !pass || !configuredBaseUrl) {
+        return null;
+    }
+
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return null;
+    }
+
+    try {
+        const baseUrl = new URL(configuredBaseUrl);
+
+        if (
+            !['http:', 'https:'].includes(baseUrl.protocol) ||
+            baseUrl.username ||
+            baseUrl.password ||
+            (process.env.NODE_ENV === 'production' &&
+                baseUrl.protocol !== 'https:')
+        ) {
+            return null;
+        }
+
+        return {
+            host,
+            port,
+            user,
+            pass,
+            from: user,
+            baseUrl: baseUrl.origin
+        };
+    } catch {
+        return null;
+    }
+}
+
+async function sendPasswordResetEmail({
+    host, port, user, pass, from, to, resetUrl
+}) {
+    const transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        requireTLS: port !== 465,
+        auth: {
+            user,
+            pass
+        },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000
+    });
+
+    await transporter.sendMail({
+        from,
+        to,
+        subject: 'Reset your MindVault password',
+        text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`
+    });
+}
 
 router.post('/signup', signupLimiter, async (req, res) => {
     try {
@@ -110,6 +204,97 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 });
 
+router.post('/forgot-password', passwordResetRequestLimiter, async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
+        return res.status(400).json({ message: 'Enter a valid email address.' });
+    }
+
+    const emailSettings = getPasswordResetEmailSettings();
+    if (!emailSettings) {
+        return res.status(503).json({
+            message: 'Password reset email is not configured on this server. Contact the administrator.'
+        });
+    }
+
+    try {
+        const user = await User.findOne({ email });
+        if (user) {
+            const token = randomBytes(32).toString('hex');
+            const tokenHash = hashPasswordResetToken(token);
+            user.passwordResetTokenHash = tokenHash;
+            user.passwordResetExpiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+            await user.save();
+
+            const resetUrl = new URL('/reset-password.html', emailSettings.baseUrl);
+            resetUrl.searchParams.set('token', token);
+
+            try {
+                await sendPasswordResetEmail({
+                    ...emailSettings,
+                    to: user.email,
+                    resetUrl: resetUrl.toString()
+                });
+            } catch (error) {
+                try {
+                    await User.updateOne(
+                        { _id: user._id, passwordResetTokenHash: tokenHash },
+                        { $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 } }
+                    );
+                } catch (cleanupError) {
+                    console.error('Password reset token cleanup failed:', cleanupError?.name || 'UnknownError');
+                }
+                console.error('Password reset email delivery failed:', error?.name || 'UnknownError');
+            }
+        }
+
+        // Keep the response the same whether or not the email belongs to an account.
+        return res.status(200).json({
+            message: 'If an account exists, a password reset link will be sent to your email.'
+        });
+    } catch (error) {
+        console.error('Password reset request failed:', error?.name || 'UnknownError');
+        return res.status(500).json({ message: 'Unable to process the password reset request.' });
+    }
+});
+
+router.post('/reset-password', passwordResetSubmitLimiter, async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+        return res.status(400).json({ message: 'This password reset link is invalid or expired. Request a new link.' });
+    }
+    if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {
+        return res.status(400).json({
+            message: 'Password must be at least 8 characters and no more than 72 UTF-8 bytes.'
+        });
+    }
+
+    try {
+        const passwordHash = await bcrypt.hash(password, 12);
+        const user = await User.findOneAndUpdate(
+            {
+                passwordResetTokenHash: hashPasswordResetToken(token),
+                passwordResetExpiresAt: { $gt: new Date() }
+            },
+            {
+                $set: { passwordHash },
+                $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 }
+            },
+            { new: false }
+        );
+
+        if (!user) {
+            return res.status(400).json({ message: 'This password reset link is invalid or expired. Request a new link.' });
+        }
+
+        return res.status(200).json({ message: 'Password reset successfully. Please log in.' });
+    } catch (error) {
+        console.error('Password reset failed:', error?.name || 'UnknownError');
+        return res.status(500).json({ message: 'Unable to reset your password right now.' });
+    }
+});
+
 router.get('/me', async (req, res) => {
     try {
         if (!req.session?.userId) {
@@ -118,7 +303,7 @@ router.get('/me', async (req, res) => {
 
         const user = await User.findById(req.session.userId).select('username email');
         if (!user) {
-            req.session.destroy(() => {});
+            req.session.destroy(() => { });
             return res.status(401).json({ message: 'Your account could not be found. Please log in again.' });
         }
 
