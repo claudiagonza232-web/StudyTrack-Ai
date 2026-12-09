@@ -677,6 +677,22 @@ button:disabled{
     grid-template-columns: repeat(3, 1fr);
 }
 
+/* Forgot Password */
+.forgot-password-link {
+    text-align: right;
+    margin-bottom: 15px;
+}
+
+.forgot-password-link a {
+    color: #2563eb;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.forgot-password-link a:hover {
+    text-decoration: underline;
+}
+
 
 /* Responsive Design */
 

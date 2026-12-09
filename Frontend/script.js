@@ -738,3 +738,77 @@ if (logoutButton) {
         }
     });
 }
+// Forgot Password
+const forgotPasswordForm = document.getElementById("forgot-password-form");
+const forgotPasswordMessage = document.getElementById("forgot-password-message");
+
+if (forgotPasswordForm) {
+    forgotPasswordForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const email = document.getElementById("email").value.trim();
+
+        try {
+            await requestStudyTrackApi("/api/auth/forgot-password", {
+                method: "POST",
+                body: JSON.stringify({ email })
+            });
+
+            setFormMessage(forgotPasswordMessage,
+                "If an account exists, a reset link will be sent to your email.");
+
+        } catch (error) {
+            setFormMessage(forgotPasswordMessage,
+                "Unable to send reset link. Please try again.", true);
+        }
+    });
+}
+// Reset Password
+const resetPasswordForm = document.getElementById("reset-password-form");
+const resetPasswordMessage = document.getElementById("reset-password-message");
+
+if (resetPasswordForm) {
+    resetPasswordForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const password = document.getElementById("new-password").value;
+        const confirmPassword = document.getElementById("confirm-password").value;
+        const token = new URLSearchParams(window.location.search).get("token");
+
+        if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+            setFormMessage(resetPasswordMessage,
+                "Password must be at least 8 characters and no more than 72 UTF-8 bytes.", true);
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            setFormMessage(resetPasswordMessage,
+                "Passwords do not match.", true);
+            return;
+        }
+
+        if (!token) {
+            setFormMessage(resetPasswordMessage,
+                "Invalid or missing reset link.", true);
+            return;
+        }
+
+        try {
+            await requestStudyTrackApi("/api/auth/reset-password", {
+                method: "POST",
+                body: JSON.stringify({ token, password })
+            });
+
+            setFormMessage(resetPasswordMessage,
+                "Password reset successfully!");
+
+            setTimeout(function () {
+                window.location.href = "login.html";
+            }, 2000);
+
+        } catch (error) {
+            setFormMessage(resetPasswordMessage,
+                "Unable to reset password. Request a new reset link.", true);
+        }
+    });
+}
