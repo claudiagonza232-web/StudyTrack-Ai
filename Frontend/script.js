@@ -1,36 +1,8 @@
-//Flashcard Study Material 
-
-const flashcards = [
-    {
-        question: "What does SQL stand for?",
-        answer: "Structured Query Language"
-    },
-    {
-        question: "What is a Primary Key in databases?",
-        answer: "A unique identifier for a record in a table"
-    },
-    {
-        question: "What is a foreign key?",
-        answer: "A key that references a key in another or the same table."
-    },
-    {
-        question: "What is an index in a database?",
-        answer: "A data structure that improves the speed of data retrieval operations on a table."
-    },
-    {
-        question:"What does SELECT do?",
-        answer: "Retrieves data from a database table."
-    },
-    {
-        question: "What does INSERT do?",
-        answer: "Adds new data to a database table."
-    }
-];
-
-// Flashcard Variables
+// Flashcards are generated from the signed-in user's saved notes.
 let currentCard = 0;
 let showingAnswer = false;
 let reviewedCards = new Set();
+let activeFlashcardSet = null;
 
 // Flashcard Elements
 const cardContent = document.getElementById("card-content");
@@ -43,96 +15,21 @@ const nextButton = document.getElementById("next-card");
 const flashcardProgress = document.getElementById("flashcard-progress");
 const studySet = document.getElementById("study-set");
 
-//Flashcard Functionality
-if(cardContent){
-    function displayCard(){
-        showingAnswer = false;
-        cardContent.textContent = flashcards[currentCard].question;
-        cardType.textContent = "Question";
-        flipButton.textContent = "Reveal Answer";
-
-        cardCounter.textContent =
-            `Flashcard ${currentCard + 1} of ${flashcards.length}`;
-        previousButton.disabled = currentCard === 0;
-        nextButton.disabled = currentCard === flashcards.length - 1;
-
-    }
-// Reveal Answer
-    flipButton.addEventListener("click", function () {
-        showingAnswer = !showingAnswer;
-        if(showingAnswer){
-            cardContent.textContent = flashcards[currentCard].answer;
-            cardType.textContent = "Answer";
-            flipButton.textContent = "Show Question";
-
-            reviewedCards.add(currentCard);
-            updateProgress();
-        } else {
-            cardContent.textContent = flashcards[currentCard].question;
-            cardType.textContent = "Question";
-            flipButton.textContent = "Reveal Answer";
-        }
-    });
-
-    //Previous Flashcard
-    previousButton.addEventListener("click", function () {
-        if(currentCard > 0){
-            currentCard--;
-            displayCard();
-        }
-    });
-
-    //Next Flashcard
-    nextButton.addEventListener("click", function () {
-        if(currentCard < flashcards.length - 1){
-            currentCard++;
-            displayCard();
-        }
-    });
-
-    // Update Progress
-    function updateProgress(){
-        progressBar.max = flashcards.length;
-        progressBar.value = reviewedCards.size;
-
-        flashcardProgress.textContent =
-            `${reviewedCards.size} out of ${flashcards.length} flashcards reviewed`;
-    }
-    // Select Study Set
-    if(studySet) {
-        studySet.value = "database";
-        studySet.addEventListener("change", function () {
-            if (studySet.value === "database") {
-                currentCard = 0;
-                reviewedCards.clear();
-                displayCard();
-                updateProgress();
-            }else{
-                studySet.value = "database";
-
-            }
-        });
-    }
-    displayCard();
-    updateProgress();
-}
-
-
 // =============================
 // Shared API configuration and request helper
 // =============================
-const STUDYTRACK_API_BASE_URL = (
-    window.STUDYTRACK_API_BASE_URL || window.location.origin
+const MIND_VAULT_API_BASE_URL = (
+    window.MIND_VAULT_API_BASE_URL || window.location.origin
 ).replace(/\/$/, "");
 
-const GEMINI_SESSION_KEY = "studyTrackGeminiApiKey";
+const GEMINI_SESSION_KEY = "mindVaultGeminiApiKey";
 
 async function requestStudyTrackApi(endpoint, options = {}) {
     const headers = {
         ...(options.headers || {})
     };
 
-    if (options.body && !headers["Content-Type"]) {
+    if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
         headers["Content-Type"] = "application/json";
     }
 
@@ -144,7 +41,7 @@ async function requestStudyTrackApi(endpoint, options = {}) {
         }
     }
 
-    const response = await fetch(`${STUDYTRACK_API_BASE_URL}${endpoint}`, {
+    const response = await fetch(`${MIND_VAULT_API_BASE_URL}${endpoint}`, {
         ...options,
         credentials: "include",
         headers
@@ -178,6 +75,233 @@ function setFormMessage(element, message, isError = false) {
     if (!element) return;
     element.textContent = message;
     element.style.color = isError ? "#b42318" : "#067647";
+}
+
+// =============================
+// User note library shared by quizzes and flashcards
+// =============================
+const noteUploadForm = document.getElementById("note-upload-form");
+const noteFileInput = document.getElementById("note-file");
+const noteMessage = document.getElementById("note-message");
+const availableNotes = document.getElementById("available-notes");
+let savedNotes = [];
+
+function selectedNoteIds() {
+    if (!availableNotes) return [];
+    return [...availableNotes.querySelectorAll('input[name="selected-note"]:checked')].map((input) => input.value);
+}
+
+function renderNotes() {
+    if (!availableNotes) return;
+    availableNotes.replaceChildren();
+    if (!savedNotes.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "No notes uploaded yet. Upload a file to build your private study library.";
+        availableNotes.appendChild(empty);
+        return;
+    }
+
+    savedNotes.forEach((note) => {
+        const row = document.createElement("div");
+        row.className = "saved-note-row";
+        const label = document.createElement("label");
+        label.className = "saved-note-label";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.name = "selected-note";
+        checkbox.value = note.id;
+        const title = document.createElement("span");
+        title.textContent = `${note.title} · ${note.characterCount.toLocaleString()} characters`;
+        label.append(checkbox, title);
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn-outline note-delete-button";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", async () => {
+            remove.disabled = true;
+            try {
+                await requestStudyTrackApi(`/api/notes/${encodeURIComponent(note.id)}`, { method: "DELETE" });
+                await loadNotes();
+                setFormMessage(noteMessage, "Note deleted.");
+            } catch (error) {
+                setFormMessage(noteMessage, error.message, true);
+                remove.disabled = false;
+            }
+        });
+        row.append(label, remove);
+        availableNotes.appendChild(row);
+    });
+}
+
+async function loadNotes() {
+    if (!availableNotes) return;
+    try {
+        const payload = await requestStudyTrackApi("/api/notes");
+        savedNotes = payload.notes || [];
+        renderNotes();
+        if (studySetCount) studySetCount.textContent = String(savedNotes.length);
+    } catch (error) {
+        if (error.status !== 401) setFormMessage(noteMessage, error.message, true);
+    }
+}
+
+if (availableNotes) loadNotes();
+
+if (noteUploadForm && noteFileInput) {
+    noteUploadForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const file = noteFileInput.files?.[0];
+        if (!file) return setFormMessage(noteMessage, "Choose a note file first.", true);
+        const button = noteUploadForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = "Uploading...";
+        const formData = new FormData();
+        formData.append("note", file);
+        try {
+            const payload = await requestStudyTrackApi("/api/notes/upload", { method: "POST", body: formData });
+            noteUploadForm.reset();
+            await loadNotes();
+            setFormMessage(noteMessage, payload.message || "Notes uploaded.");
+        } catch (error) {
+            setFormMessage(noteMessage, error.message, true);
+        } finally {
+            button.disabled = false;
+            button.textContent = "Upload notes";
+        }
+    });
+}
+
+// =============================
+// AI flashcard set generation and review
+// =============================
+const flashcardForm = document.getElementById("flashcard-form");
+const flashcardStudy = document.getElementById("flashcard-study");
+const flashcardMessage = document.getElementById("flashcard-message");
+const flashcardSourceSection = document.getElementById("flashcard-sources");
+const flashcardSourceList = document.getElementById("flashcard-source-list");
+const flashcardProgressSection = document.getElementById("flashcard-progress-section");
+
+function updateFlashcardProgress() {
+    if (!activeFlashcardSet || !progressBar || !flashcardProgress) return;
+    progressBar.max = activeFlashcardSet.cards.length;
+    progressBar.value = reviewedCards.size;
+    flashcardProgress.textContent = `${reviewedCards.size} out of ${activeFlashcardSet.cards.length} flashcards reviewed`;
+}
+
+function displayCard() {
+    if (!activeFlashcardSet || !cardContent) return;
+    showingAnswer = false;
+    cardContent.textContent = activeFlashcardSet.cards[currentCard].question;
+    cardType.textContent = "Question";
+    flipButton.textContent = "Reveal Answer";
+    cardCounter.textContent = `Flashcard ${currentCard + 1} of ${activeFlashcardSet.cards.length}`;
+    previousButton.disabled = currentCard === 0;
+    nextButton.disabled = currentCard === activeFlashcardSet.cards.length - 1;
+}
+
+function showFlashcardSet(set) {
+    activeFlashcardSet = set;
+    currentCard = 0;
+    const stored = sessionStorage.getItem(`mindVaultReviewed:${set.id}`);
+    try { reviewedCards = new Set(JSON.parse(stored || "[]")); } catch { reviewedCards = new Set(); }
+    document.getElementById("flashcard-set-title").textContent = `${set.title} · ${set.difficulty}`;
+    flashcardStudy.hidden = false;
+    flashcardProgressSection.hidden = false;
+    displayCard();
+    updateFlashcardProgress();
+
+    flashcardSourceList.replaceChildren();
+    (set.sources || []).forEach((source) => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = source.title;
+        item.appendChild(link);
+        flashcardSourceList.appendChild(item);
+    });
+    flashcardSourceSection.hidden = !set.sources?.length;
+}
+
+async function loadFlashcardSets(selectedId = "") {
+    if (!studySet) return;
+    try {
+        const payload = await requestStudyTrackApi("/api/ai/flashcards");
+        studySet.replaceChildren(new Option("Choose a saved set", ""));
+        (payload.flashcardSets || []).forEach((set) => studySet.add(new Option(`${set.title} · ${set.cardCount} cards`, set.id)));
+        if (selectedId) studySet.value = selectedId;
+    } catch (error) {
+        if (error.status !== 401) setFormMessage(flashcardMessage, error.message, true);
+    }
+}
+
+if (studySet) {
+    loadFlashcardSets();
+    studySet.addEventListener("change", async () => {
+        if (!studySet.value) {
+            if (flashcardStudy) flashcardStudy.hidden = true;
+            if (flashcardProgressSection) flashcardProgressSection.hidden = true;
+            if (flashcardSourceSection) flashcardSourceSection.hidden = true;
+            return;
+        }
+        try {
+            const payload = await requestStudyTrackApi(`/api/ai/flashcards/${encodeURIComponent(studySet.value)}`);
+            showFlashcardSet(payload.flashcardSet);
+        } catch (error) {
+            setFormMessage(flashcardMessage, error.message, true);
+        }
+    });
+}
+
+if (flipButton) {
+    flipButton.addEventListener("click", () => {
+        if (!activeFlashcardSet) return;
+        showingAnswer = !showingAnswer;
+        if (showingAnswer) {
+            cardContent.textContent = activeFlashcardSet.cards[currentCard].answer;
+            cardType.textContent = "Answer";
+            flipButton.textContent = "Show Question";
+            reviewedCards.add(currentCard);
+            sessionStorage.setItem(`mindVaultReviewed:${activeFlashcardSet.id}`, JSON.stringify([...reviewedCards]));
+            updateFlashcardProgress();
+        } else {
+            cardContent.textContent = activeFlashcardSet.cards[currentCard].question;
+            cardType.textContent = "Question";
+            flipButton.textContent = "Reveal Answer";
+        }
+    });
+}
+if (previousButton) previousButton.addEventListener("click", () => { if (currentCard > 0) { currentCard -= 1; displayCard(); } });
+if (nextButton) nextButton.addEventListener("click", () => { if (activeFlashcardSet && currentCard < activeFlashcardSet.cards.length - 1) { currentCard += 1; displayCard(); } });
+
+if (flashcardForm) {
+    flashcardForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const requestBody = {
+            topic: document.getElementById("flashcard-topic").value.trim(),
+            studyMaterial: document.getElementById("flashcard-material").value.trim(),
+            noteIds: selectedNoteIds(),
+            cardCount: Number(document.getElementById("flashcard-count").value),
+            difficulty: document.getElementById("flashcard-difficulty").value
+        };
+        const button = flashcardForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.textContent = "Searching and generating...";
+        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
+        try {
+            const payload = await requestStudyTrackApi("/api/ai/flashcards/generate", { method: "POST", body: JSON.stringify(requestBody) });
+            showFlashcardSet(payload.flashcardSet);
+            await loadFlashcardSets(payload.flashcardSet.id);
+            setFormMessage(flashcardMessage, payload.message);
+        } catch (error) {
+            setFormMessage(flashcardMessage, error.message, true);
+        } finally {
+            button.disabled = false;
+            button.textContent = "Generate AI Flashcards";
+        }
+    });
 }
 
 // =============================
@@ -215,7 +339,7 @@ if (signupForm) {
 
         submitButton.disabled = true;
         submitButton.textContent = "Creating account...";
-        setFormMessage(message, "Creating your StudyTrack account...");
+        setFormMessage(message, "Creating your MindVault account...");
 
         try {
             await requestStudyTrackApi("/api/auth/signup", {
@@ -308,8 +432,10 @@ const averageScore = document.getElementById("progress-count");
 const aiRecommendation = document.getElementById("ai-recommendation");
 
 if (studySetCount) {
-    // The current dashboard includes one sample database study set.
-    studySetCount.textContent = "1";
+    studySetCount.textContent = "0";
+    requestStudyTrackApi("/api/notes").then((payload) => {
+        studySetCount.textContent = String(payload.notes?.length || 0);
+    }).catch(() => {});
 }
 async function loadQuizProgress() {
     try {
@@ -505,19 +631,19 @@ if (quizForm) {
         const requestBody = {
             topic: document.getElementById("study-topic").value.trim(),
             studyMaterial: document.getElementById("study-material").value.trim(),
+            noteIds: selectedNoteIds(),
             questionCount: Number(document.getElementById("question-count").value),
             difficulty: document.getElementById("difficulty").value
         };
 
-        if (!requestBody.topic || !requestBody.studyMaterial) {
-            setFormMessage(quizMessage, "Enter a topic and your study material first.", true);
+        if (!requestBody.topic || (!requestBody.studyMaterial && !requestBody.noteIds.length)) {
+            setFormMessage(quizMessage, "Enter a topic and select saved notes or add study material first.", true);
             return;
         }
 
         generateButton.disabled = true;
         generateButton.textContent = "Generating quiz...";
-        quizMessage.textContent = "Gemini is creating questions from your study material. This may take a few seconds.";
-        quizMessage.style.color = "#0866e8";
+        setFormMessage(quizMessage, "Gemini is reviewing your notes and searching the web. This may take a moment.");
         quizSection.hidden = true;
         quizResult.hidden = true;
 
@@ -583,6 +709,21 @@ if (submitQuiz) {
                 result.topicsToImprove.length ? result.topicsToImprove.join(", ") : "None — great work!";
             document.getElementById("quiz-recommendations").textContent =
                 result.recommendations.join(" ");
+
+            const sourceSection = document.getElementById("quiz-sources");
+            const sourceList = document.getElementById("quiz-source-list");
+            sourceList.replaceChildren();
+            (activeQuiz.sources || []).forEach((source) => {
+                const item = document.createElement("li");
+                const link = document.createElement("a");
+                link.href = source.url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = source.title;
+                item.appendChild(link);
+                sourceList.appendChild(item);
+            });
+            sourceSection.hidden = !activeQuiz.sources?.length;
 
             displayQuestionReview(result.questionResults);
             quizResult.hidden = false;
@@ -694,3 +835,77 @@ if (quizHistoryList) {
     loadQuizHistory();
 }
 
+// Forgot Password
+const forgotPasswordForm = document.getElementById("forgot-password-form");
+const forgotPasswordMessage = document.getElementById("forgot-password-message");
+
+if (forgotPasswordForm) {
+    forgotPasswordForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const email = document.getElementById("email").value.trim();
+
+        try {
+            await requestStudyTrackApi("/api/auth/forgot-password", {
+                method: "POST",
+                body: JSON.stringify({ email })
+            });
+
+            setFormMessage(forgotPasswordMessage,
+                "If an account exists, a reset link will be sent to your email.");
+
+        } catch (error) {
+            setFormMessage(forgotPasswordMessage,
+                "Unable to send reset link. Please try again.", true);
+        }
+    });
+}
+// Reset Password
+const resetPasswordForm = document.getElementById("reset-password-form");
+const resetPasswordMessage = document.getElementById("reset-password-message");
+
+if (resetPasswordForm) {
+    resetPasswordForm.addEventListener("submit", async function (event) {
+        event.preventDefault();
+
+        const password = document.getElementById("new-password").value;
+        const confirmPassword = document.getElementById("confirm-password").value;
+        const token = new URLSearchParams(window.location.search).get("token");
+
+        if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+            setFormMessage(resetPasswordMessage,
+                "Password must be at least 8 characters and no more than 72 UTF-8 bytes.", true);
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            setFormMessage(resetPasswordMessage,
+                "Passwords do not match.", true);
+            return;
+        }
+
+        if (!token) {
+            setFormMessage(resetPasswordMessage,
+                "Invalid or missing reset link.", true);
+            return;
+        }
+
+        try {
+            await requestStudyTrackApi("/api/auth/reset-password", {
+                method: "POST",
+                body: JSON.stringify({ token, password })
+            });
+
+            setFormMessage(resetPasswordMessage,
+                "Password reset successfully!");
+
+            setTimeout(function () {
+                window.location.href = "login.html";
+            }, 2000);
+
+        } catch (error) {
+            setFormMessage(resetPasswordMessage,
+                "Unable to reset password. Request a new reset link.", true);
+        }
+    });
+}
