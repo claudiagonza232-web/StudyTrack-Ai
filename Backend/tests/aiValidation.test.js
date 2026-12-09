@@ -10,6 +10,20 @@ const {
     getRetryDelayMs
 } = require('../services/geminiService');
 
+function getRequestUrl(input) {
+    if (typeof input === 'string') return input;
+    if (input instanceof URL) return input.href;
+    return input.url;
+}
+
+/** @param {unknown} body */
+function parseJsonRequestBody(body) {
+    if (typeof body !== 'string') {
+        throw new TypeError('Expected the Gemini request body to be a JSON string.');
+    }
+    return JSON.parse(body);
+}
+
 function makeGeneratedQuiz(questionCount = 5) {
     return {
         title: 'SQL Basics',
@@ -85,7 +99,7 @@ test('accepts valid quiz generation preferences', () => {
 test('rejects unsupported question counts', () => {
     const result = validateQuizGenerationRequest({
         topic: 'SQL',
-        studyMaterial: 'SELECT retrieves data from a database table.',
+        studyMaterial: 'A database query retrieves data from a table.',
         questionCount: 7,
         difficulty: 'easy'
     });
@@ -111,7 +125,7 @@ test('rejects malformed or missing quiz input', () => {
     assert.equal(validateQuizGenerationRequest([]).valid, false);
     assert.equal(validateQuizGenerationRequest({
         topic: 'SQL',
-        studyMaterial: 'SELECT retrieves rows from a table.',
+        studyMaterial: 'A database query retrieves rows from a table.',
         questionCount: 5,
         difficulty: 'expert'
     }).valid, false);
@@ -158,7 +172,7 @@ test('Gemini service reports a clear error when no API key is configured', async
         await assert.rejects(
             () => generateQuiz({
                 topic: 'SQL',
-                studyMaterial: 'SELECT retrieves rows from a relational database table.',
+                studyMaterial: 'A database query retrieves rows from a relational database table.',
                 questionCount: 5,
                 difficulty: 'easy'
             }),
@@ -183,7 +197,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
 
     global.fetch = async (url, options) => {
         requests.push({ url, options });
-        if (url.endsWith('/interactions')) {
+        if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
                 status: 200,
@@ -197,7 +211,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
     try {
         const result = await generateQuiz({
             topic: 'SQL',
-            studyMaterial: 'SELECT retrieves rows from a relational database table.',
+            studyMaterial: 'A database query retrieves rows from a relational database table.',
             questionCount: 5,
             difficulty: 'easy'
         });
@@ -206,14 +220,14 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         assert.equal(result.questions.length, 5);
         assert.equal(requests.length, 2);
         assert.equal(requests[0].options.headers['x-goog-api-key'], 'test-only-key');
-        const researchBody = JSON.parse(requests[0].options.body);
+        const researchBody = parseJsonRequestBody(requests[0].options.body);
         assert.equal(researchBody.store, false);
         assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
         assert.equal(result.sources[0].url, 'https://example.com/sql-reference');
         assert.equal(capturedRequest.options.headers['x-goog-api-key'], 'test-only-key');
-        assert.match(capturedRequest.url, /test-model:generateContent/);
+        assert.match(getRequestUrl(capturedRequest.url), /test-model:generateContent/);
 
-        const requestBody = JSON.parse(capturedRequest.options.body);
+        const requestBody = parseJsonRequestBody(capturedRequest.options.body);
         assert.equal(requestBody.generationConfig.responseMimeType, 'application/json');
         assert.equal(requestBody.generationConfig.responseJsonSchema.type, 'object');
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.type, 'array');
@@ -221,7 +235,7 @@ test('Gemini service sends the documented REST structured JSON configuration', a
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.type, 'object');
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.properties.options.type, 'array');
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.properties.correctAnswer.type, 'integer');
-        assert.equal(requestBody.generationConfig.temperature, undefined);
+        assert.equal(Object.hasOwn(requestBody.generationConfig, 'temperature'), false);
         assert.equal(requestBody.contents[0].role, 'user');
     } finally {
         global.fetch = originalFetch;
@@ -243,7 +257,7 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
 
     global.fetch = async (url, options) => {
         capturedApiKeys.push(options.headers['x-goog-api-key']);
-        if (url.endsWith('/interactions')) {
+        if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
                 status: 200,
@@ -256,7 +270,7 @@ test('Gemini service prioritizes a user-provided key over the server fallback ke
     try {
         await generateQuiz({
             topic: 'SQL',
-            studyMaterial: 'SELECT retrieves rows from a relational database table.',
+            studyMaterial: 'A database query retrieves rows from a relational database table.',
             questionCount: 5,
             difficulty: 'easy',
             apiKey: 'personal-user-key'
@@ -284,7 +298,7 @@ test('Gemini service retries a temporary 503 response once', async () => {
 
     global.fetch = async (url) => {
         calls += 1;
-        if (url.endsWith('/interactions')) {
+        if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
                 status: 200,
@@ -299,7 +313,7 @@ test('Gemini service retries a temporary 503 response once', async () => {
     try {
         const result = await generateQuiz({
             topic: 'SQL',
-            studyMaterial: 'SELECT retrieves rows from a relational database table.',
+            studyMaterial: 'A database query retrieves rows from a relational database table.',
             questionCount: 5,
             difficulty: 'easy'
         });
@@ -332,7 +346,7 @@ test('handles malformed generated question data instead of returning it', async 
     const invalidQuiz = makeGeneratedQuiz(5);
     invalidQuiz.questions[0].options = ['Same', 'Same', 'C', 'D'];
     global.fetch = async (url) => {
-        if (url.endsWith('/interactions')) {
+        if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
                 status: 200,
@@ -346,7 +360,7 @@ test('handles malformed generated question data instead of returning it', async 
         await assert.rejects(
             () => generateQuiz({
                 topic: 'SQL',
-                studyMaterial: 'SELECT retrieves rows from a relational database table.',
+                studyMaterial: 'A database query retrieves rows from a relational database table.',
                 questionCount: 5,
                 difficulty: 'easy'
             }),
