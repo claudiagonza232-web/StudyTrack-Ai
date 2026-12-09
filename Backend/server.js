@@ -67,9 +67,12 @@ function configureApplication() {
     app.use('/api/ai', aiRoutes);
 
     app.get('/api/health', (_req, res) => {
-        res.status(200).json({
-            message: 'MindVault backend is working.',
-            database: mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected'
+        const databaseConnected = mongoose.connection.readyState === 1;
+        return res.status(databaseConnected ? 200 : 503).json({
+            message: databaseConnected
+                ? 'MindVault backend is working.'
+                : 'MindVault backend is running but MongoDB is disconnected.',
+            database: databaseConnected ? 'Connected' : 'Disconnected'
         });
     });
 

@@ -39,6 +39,9 @@
             <a href="#progress">
                 My Progress 📈
             </a>
+            <a href="#quiz-history">
+           Quiz History 📝
+           </a>
             </nav>
 
         </aside>
@@ -68,9 +71,9 @@
          <section class="stats-grid">
 
             <article class="stat-card">
-                <h3>Study Sets</h3>
+                <h3>Notes Saved</h3>
                 <h2 id="study-set-count">0</h2>
-                <p>Saved study material</p>
+                <p>Uploaded study notes</p>
             </article>
 
             <article class="stat-card">
@@ -133,7 +136,33 @@
                     </div>
 
                 </section>
+           
+             <!-- Quiz History -->
+<section id="quiz-history" class="dashboard-section">
+    <h2>Quiz History</h2>
+    <p>Review your past quizzes and track your improvement.</p>
 
+    <div class="stats-grid">
+        <article class="stat-card">
+            <h3>Quizzes Taken</h3>
+            <h2 id="history-quiz-count">0</h2>
+        </article>
+
+        <article class="stat-card">
+            <h3>Average Score</h3>
+            <h2 id="history-average-score">-</h2>
+        </article>
+
+        <article class="stat-card">
+            <h3>Best Score</h3>
+            <h2 id="history-best-score">-</h2>
+        </article>
+    </div>
+
+    <div id="quiz-history-list">
+       <p id="quiz-history-message">Quiz history is currently unavailable.</p> 
+    </div>
+</section>   
         </main>
         </div>
         <script src="script.js"></script>

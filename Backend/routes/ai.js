@@ -412,6 +412,46 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
     }
 });
 
+router.get('/quizzes/history', requireLogin, async (req, res) => {
+    try {
+        const userId = new mongoose.Types.ObjectId(req.session.userId);
+        const [history] = await Quiz.aggregate([
+            { $match: { userId } },
+            { $unwind: '$attempts' },
+            {
+                $facet: {
+                    attempts: [
+                        { $sort: { 'attempts.submittedAt': -1 } },
+                        { $limit: 100 },
+                        {
+                            $project: {
+                                _id: 0,
+                                topic: '$topic',
+                                difficulty: '$difficulty',
+                                score: '$attempts.score',
+                                correctCount: '$attempts.correctCount',
+                                totalQuestions: { $size: '$questions' },
+                                submittedAt: '$attempts.submittedAt'
+                            }
+                        }
+                    ],
+                    bestScore: [
+                        { $group: { _id: null, score: { $max: '$attempts.score' } } },
+                        { $project: { _id: 0, score: 1 } }
+                    ]
+                }
+            }
+        ]);
+
+        return res.json({
+            success: true,
+            attempts: history?.attempts || [],
+            bestScore: history?.bestScore?.[0]?.score ?? null
+        });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
 
 router.get('/quizzes/progress', requireLogin, async (req, res) => {
     try {

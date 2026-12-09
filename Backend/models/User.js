@@ -23,19 +23,22 @@ const userSchema = new mongoose.Schema({
         required: true
     },
 
-    resetPasswordToken: {
+    passwordResetTokenHash: {
         type: String,
-        default: null,
+        unique: true,
+        sparse: true,
         select: false
     },
 
-    resetPasswordExpires: {
+    passwordResetExpiresAt: {
         type: Date,
-        default: null
+        select: false
     }
-},
-    {
-        timestamps: true
-    });
+
+}, {
+    timestamps: true
+});
 
 module.exports = mongoose.model('User', userSchema);
+
+
