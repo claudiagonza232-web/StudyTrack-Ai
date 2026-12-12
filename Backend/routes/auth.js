@@ -107,12 +107,62 @@ async function sendPasswordResetEmail({
         socketTimeout: 15000
     });
 
-    await transporter.sendMail({
+    // Escape the URL before including it in HTML
+    const safeUrl = resetUrl
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    // Send both plain-text and HTML versions
+    const info = await transporter.sendMail({
         from,
         to,
         subject: 'Reset your MindVault password',
-        text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`
+
+        text:
+            'We received a password reset request.\n\n' +
+            `Reset your password: ${resetUrl}\n\n` +
+            'This link expires in 30 minutes.\n' +
+            'Ignore this email if you did not request it.',
+
+        html: `
+        <div style="font-family:Arial;padding:25px;">
+            <h1 style="color:#10243d;">MindVault</h1>
+
+            <h2>Reset your password</h2>
+
+            <p>We received a request to reset your password.</p>
+
+            <a href="${safeUrl}"
+               style="background:#0866dc;
+                      color:white;
+                      padding:12px 24px;
+                      text-decoration:none;
+                      border-radius:6px;
+                      display:inline-block;">
+                Reset My Password
+            </a>
+
+            <p>This link expires in 30 minutes.</p>
+
+            <p>If the button does not work, copy this link:</p>
+
+            <p>${safeUrl}</p>
+
+            <p>If you did not request a password reset,
+               you can ignore this email.</p>
+        </div>
+    `
     });
+
+    // Confirm that the SMTP server accepted the email
+    if (!info.accepted?.length) {
+        throw new Error('Password reset email was not accepted.');
+    }
+
+    console.log('[Password Reset] Email accepted by SMTP.');
+
 }
 
 router.post('/signup', signupLimiter, async (req, res) => {
@@ -244,7 +294,11 @@ router.post('/forgot-password', passwordResetRequestLimiter, async (req, res) =>
                 } catch (cleanupError) {
                     console.error('Password reset token cleanup failed:', cleanupError?.name || 'UnknownError');
                 }
-                console.error('Password reset email delivery failed:', error?.name || 'UnknownError');
+                console.error('[Password Reset] Email delivery failed:', {
+                    name: error?.name || 'UnknownError',
+                    code: error?.code,
+                    responseCode: error?.responseCode
+                });
             }
         }
 
