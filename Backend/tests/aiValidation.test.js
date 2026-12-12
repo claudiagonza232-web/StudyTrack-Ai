@@ -29,6 +29,11 @@ function parseJsonRequestBody(body) {
 
 function makeGeneratedQuiz(questionCount = 5) {
     return {
+        assessment: {
+            status: 'ready',
+            reason: 'The notes cover SQL query fundamentals in sufficient detail.',
+            matchedTopics: ['SQL queries', 'Relational databases']
+        },
         title: 'SQL Basics',
         questions: Array.from({ length: questionCount }, (_, index) => ({
             question: `Question ${index + 1}?`,
@@ -42,6 +47,11 @@ function makeGeneratedQuiz(questionCount = 5) {
 
 function makeGeneratedFlashcards(cardCount = 5) {
     return {
+        assessment: {
+            status: 'ready',
+            reason: 'The notes cover SQL query fundamentals in sufficient detail.',
+            matchedTopics: ['SQL queries', 'Relational databases']
+        },
         title: 'SQL Basics Flashcards',
         cards: Array.from({ length: cardCount }, (_, index) => ({
             question: `Flashcard question ${index + 1}?`,
@@ -118,6 +128,13 @@ async function withMockedGemini(generatedResponse, callback) {
     process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
     global.fetch = async (url, options) => {
         requests.push({ url, options });
+        if (getRequestUrl(url).startsWith('https://en.wikipedia.org/w/api.php?')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeWikipediaResearchResponse(); }
+            };
+        }
         if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
@@ -315,6 +332,13 @@ test('Gemini quiz generation sends one direct GenerateContent request using only
 
     global.fetch = async (url, options) => {
         requests.push({ url, options });
+        if (getRequestUrl(url).startsWith('https://en.wikipedia.org/w/api.php?')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() { return makeWikipediaResearchResponse(); }
+            };
+        }
         if (getRequestUrl(url).endsWith('/interactions')) {
             return {
                 ok: true,
@@ -335,6 +359,7 @@ test('Gemini quiz generation sends one direct GenerateContent request using only
         });
 
         assert.equal(result.title, 'SQL Basics');
+        assert.equal(result.assessment.status, 'ready');
         assert.equal(result.questions.length, 5);
         assert.equal(requests.length, 1);
         assert.equal(requests[0].options.headers['x-goog-api-key'], 'test-only-key');
@@ -345,6 +370,8 @@ test('Gemini quiz generation sends one direct GenerateContent request using only
         const requestBody = parseJsonRequestBody(capturedRequest.options.body);
         assert.equal(requestBody.generationConfig.responseMimeType, 'application/json');
         assert.equal(requestBody.generationConfig.responseJsonSchema.type, 'object');
+        assert.equal(requestBody.generationConfig.responseJsonSchema.properties.assessment.type, 'object');
+        assert.deepEqual(requestBody.generationConfig.responseJsonSchema.properties.assessment.properties.status.enum, ['ready', 'irrelevant', 'insufficient']);
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.type, 'array');
         assert.equal(requestBody.generationConfig.responseJsonSchema.additionalProperties, false);
         assert.equal(requestBody.generationConfig.responseJsonSchema.properties.questions.items.type, 'object');
@@ -355,6 +382,7 @@ test('Gemini quiz generation sends one direct GenerateContent request using only
         const quizPrompt = requestBody.contents[0].parts[0].text;
         assert.ok(quizPrompt.includes(studyMaterial));
         assert.doesNotMatch(quizPrompt, /WEB RESEARCH|Current study research summary/);
+        assert.match(quizPrompt, /assess.*relevant|relevant.*notes/i);
     } finally {
         global.fetch = originalFetch;
         if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
@@ -363,6 +391,44 @@ test('Gemini quiz generation sends one direct GenerateContent request using only
         else process.env.GEMINI_MODEL = previousModel;
         if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
         else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
+    }
+});
+
+test('Gemini returns an insufficient assessment without generating a quiz when notes do not support the topic', async () => {
+    const originalFetch = global.fetch;
+    process.env.GEMINI_API_KEY = 'test-only-key';
+    process.env.GEMINI_MODEL = 'test-model';
+    let calls = 0;
+    const insufficientResponse = {
+        assessment: {
+            status: 'irrelevant',
+            reason: 'The supplied notes discuss Renaissance painting, not database normalization.',
+            matchedTopics: ['Renaissance painting']
+        },
+        title: '',
+        questions: []
+    };
+    global.fetch = async () => {
+        calls += 1;
+        return makeGeminiResponse(insufficientResponse);
+    };
+
+    try {
+        const result = await generateQuiz({
+            topic: 'Database normalization',
+            studyMaterial: 'The Renaissance was a period of European cultural and artistic change.',
+            questionCount: 5,
+            difficulty: 'medium'
+        });
+        assert.equal(calls, 1);
+        assert.equal(result.assessment.status, 'irrelevant');
+        assert.match(result.assessment.reason, /Renaissance painting/);
+        assert.deepEqual(result.questions, []);
+        assert.deepEqual(result.sources, []);
+    } finally {
+        global.fetch = originalFetch;
+        delete process.env.GEMINI_API_KEY;
+        delete process.env.GEMINI_MODEL;
     }
 });
 
@@ -393,7 +459,8 @@ test('free-key generation uses public web research without calling paid Google S
             topic: 'SQL',
             studyMaterial: 'A database query retrieves rows from a relational database table.',
             cardCount: 5,
-            difficulty: 'easy'
+            difficulty: 'easy',
+            allowResearch: true
         });
 
         assert.equal(requests.length, 2);
@@ -417,12 +484,11 @@ test('free-key generation uses public web research without calling paid Google S
     }
 });
 
-test('falls back to public web research when optional Gemini Search grounding returns 429', async () => {
+test('additional research is opt-in and uses public Wikipedia without a second Gemini research request', async () => {
     const originalFetch = global.fetch;
     const previousKey = process.env.GEMINI_API_KEY;
     const previousModel = process.env.GEMINI_MODEL;
-    const previousSearchEnabled = process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
-    process.env.GEMINI_API_KEY = 'paid-tier-test-key';
+    process.env.GEMINI_API_KEY = 'personal-test-key';
     process.env.GEMINI_MODEL = 'test-model';
     process.env.GEMINI_GOOGLE_SEARCH_ENABLED = 'true';
 
@@ -430,15 +496,6 @@ test('falls back to public web research when optional Gemini Search grounding re
     global.fetch = async (url) => {
         const requestUrl = getRequestUrl(url);
         requestedUrls.push(requestUrl);
-        if (requestUrl.endsWith('/interactions')) {
-            return {
-                ok: false,
-                status: 429,
-                async json() {
-                    return { error: { message: 'Search grounding quota is unavailable.' } };
-                }
-            };
-        }
         if (requestUrl.startsWith('https://en.wikipedia.org/w/api.php?')) {
             return {
                 ok: true,
@@ -454,13 +511,14 @@ test('falls back to public web research when optional Gemini Search grounding re
             topic: 'SQL',
             studyMaterial: 'A database query retrieves rows from a relational database table.',
             cardCount: 5,
-            difficulty: 'easy'
+            difficulty: 'easy',
+            allowResearch: true
         });
 
-        assert.equal(requestedUrls.length, 3);
-        assert.ok(requestedUrls[0].endsWith('/interactions'));
-        assert.ok(requestedUrls[1].startsWith('https://en.wikipedia.org/w/api.php?'));
-        assert.match(requestedUrls[2], /test-model:generateContent/);
+        assert.equal(requestedUrls.length, 2);
+        assert.ok(requestedUrls[0].startsWith('https://en.wikipedia.org/w/api.php?'));
+        assert.doesNotMatch(requestedUrls.join(' '), /\/interactions/);
+        assert.match(requestedUrls[1], /test-model:generateContent/);
         assert.equal(result.sources[0].title, 'Wikipedia: SQL');
     } finally {
         global.fetch = originalFetch;
@@ -468,8 +526,6 @@ test('falls back to public web research when optional Gemini Search grounding re
         else process.env.GEMINI_API_KEY = previousKey;
         if (previousModel === undefined) delete process.env.GEMINI_MODEL;
         else process.env.GEMINI_MODEL = previousModel;
-        if (previousSearchEnabled === undefined) delete process.env.GEMINI_GOOGLE_SEARCH_ENABLED;
-        else process.env.GEMINI_GOOGLE_SEARCH_ENABLED = previousSearchEnabled;
     }
 });
 
@@ -520,7 +576,7 @@ test('does not repeatedly retry an exhausted content-generation quota without re
     }
 });
 
-test('Gemini service creates the requested flashcards from student notes and grounded web research', async () => {
+test('Gemini service creates flashcards from relevant notes without making an extra research request by default', async () => {
     const studyMaterial = 'A database query retrieves rows from a relational database table.';
     const expectedFlashcards = makeGeneratedFlashcards(5);
 
@@ -532,28 +588,50 @@ test('Gemini service creates the requested flashcards from student notes and gro
             difficulty: 'medium'
         });
 
-        assert.equal(requests.length, 2);
-        const researchBody = parseJsonRequestBody(requests[0].options.body);
-        assert.equal(researchBody.store, false);
-        assert.deepEqual(researchBody.tools, [{ type: 'google_search' }]);
-        assert.doesNotMatch(researchBody.input, /A database query retrieves rows/);
-
-        const generationBody = parseJsonRequestBody(requests[1].options.body);
+        assert.equal(requests.length, 1);
+        const generationBody = parseJsonRequestBody(requests[0].options.body);
         const flashcardPrompt = generationBody.contents[0].parts[0].text;
-        assert.ok(flashcardPrompt.includes('exactly 5 medium-difficulty flashcards'));
+        assert.ok(flashcardPrompt.includes('Requested flashcards: exactly 5'));
+        assert.ok(flashcardPrompt.includes('Requested difficulty: medium'));
         assert.ok(flashcardPrompt.includes(studyMaterial));
-        assert.ok(flashcardPrompt.includes('Current study research summary from the web.'));
+        assert.doesNotMatch(flashcardPrompt, /WEB RESEARCH|Current study research summary/);
+        assert.equal(generationBody.generationConfig.responseJsonSchema.properties.assessment.type, 'object');
         assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.type, 'array');
         assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.items.properties.question.type, 'string');
         assert.equal(generationBody.generationConfig.responseJsonSchema.properties.cards.items.properties.answer.type, 'string');
 
+        assert.equal(result.assessment.status, 'ready');
         assert.equal(result.title, expectedFlashcards.title);
         assert.deepEqual(result.cards, expectedFlashcards.cards);
         assert.equal(result.cards.length, 5);
-        assert.deepEqual(result.sources, [{
-            title: 'Official SQL Reference',
-            url: 'https://example.com/sql-reference'
-        }]);
+        assert.deepEqual(result.sources, []);
+    });
+});
+
+test('Gemini returns an insufficient assessment without creating flashcards when notes lack enough detail', async () => {
+    const insufficientResponse = {
+        assessment: {
+            status: 'insufficient',
+            reason: 'The notes name SQL but do not explain enough concepts for five distinct cards.',
+            matchedTopics: ['SQL']
+        },
+        title: '',
+        cards: []
+    };
+
+    await withMockedGemini(insufficientResponse, async (requests) => {
+        const result = await generateFlashcards({
+            topic: 'SQL joins',
+            studyMaterial: 'SQL is used to query relational databases and the notes mention joins briefly.',
+            cardCount: 5,
+            difficulty: 'medium'
+        });
+
+        assert.equal(requests.length, 1);
+        assert.equal(result.assessment.status, 'insufficient');
+        assert.match(result.assessment.reason, /not explain enough concepts/);
+        assert.deepEqual(result.cards, []);
+        assert.deepEqual(result.sources, []);
     });
 });
 

@@ -18,22 +18,21 @@
     <aside class="sidebar">
         <h3>Workspace</h3>
         <nav class="sidebar-links">
-            <a href="dashboard.html">Dashboard 📊</a>
-            <a href="flashcards.html" class="active">Flashcards 🃏</a>
-            <a href="quiz.html">AI Quizzes ⚡</a>
-            <a href="dashboard.html#progress">My Progress 📈</a>
-            <a href="dashboard.html#quiz-history">Quiz History 📝</a>
+            <a href="dashboard.html">Dashboard</a>
+            <a href="flashcards.html" class="active">Flashcards</a>
+            <a href="quiz.html">AI Quizzes</a>
+            <a href="dashboard.html#progress">My Progress</a>
         </nav>
     </aside>
     <main class="dashboard-content">
         <section class="flashcard-header">
             <h1>AI Flashcards</h1>
-            <p>Build a study set from your notes, supported by current web research.</p>
+            <p>Create flashcards from your uploaded notes. The AI checks whether your notes match the selected topic before generating cards.</p>
         </section>
 
         <section class="api-key-settings" aria-labelledby="flashcard-key-heading">
             <h2 id="flashcard-key-heading">Gemini API Key</h2>
-            <p>Use your session key or configure a server key to generate study material with web sources.</p>
+            <p>Use your session key or configure a server key. Public topic research is optional and requires your approval.</p>
             <form id="gemini-key-form">
                 <div class="form-group">
                     <label for="gemini-api-key">Your Google Gemini API key</label>
@@ -46,12 +45,12 @@
                 </div>
                 <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
             </form>
-            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. By default, MindVault uses free public Wikipedia search for web context, so Google Search grounding does not block free keys. Your notes go to Gemini, not Wikipedia. Sources are shown with each set. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. Your notes are checked against the topic first. Additional public web research is only retrieved if your notes are unrelated or insufficient and you approve it. Research uses a small public Wikipedia summary rather than a second Gemini Search request to help conserve model quota. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
         </section>
 
         <section class="study-set-section note-library-section">
             <h2>Your Notes</h2>
-            <p>Upload text based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. Selected notes are sent to Google Gemini when you generate a set.</p>
+            <p>Upload text-based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. After you select notes and enter a topic, the AI checks whether the notes are relevant and detailed enough before creating a flashcard set. Select up to five notes at a time. If the notes are off-topic or too brief, you can approve limited additional web research.</p>
             <form id="note-upload-form" class="note-upload-form">
                 <label for="note-file">Choose a note file</label>
                 <input type="file" id="note-file" name="note" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required>
