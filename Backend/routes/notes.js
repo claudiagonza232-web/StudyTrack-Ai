@@ -71,7 +71,7 @@ router.post('/upload', upload.single('note'), async (req, res) => {
         const originalName = req.file.originalname.replace(/[\\/]/g, '').slice(0, 180) || 'Study notes';
         const title = originalName.replace(/\.(pdf|txt|md)$/i, '').trim() || 'Study notes';
         const note = await Note.create({ userId: req.session.userId, title, originalName, content });
-        return res.status(201).json({ success: true, message: 'Your notes are ready to use.', note: publicNote(note) });
+        return res.status(201).json({ success: true, message: 'Your notes were uploaded. Select them and enter a study topic; the AI will check relevance and note sufficiency before generating study materials.', note: publicNote(note) });
     } catch (error) {
         if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
             return res.status(413).json({ success: false, message: 'Choose a file smaller than 4 MB.' });

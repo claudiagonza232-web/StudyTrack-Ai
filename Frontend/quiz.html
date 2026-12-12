@@ -19,19 +19,19 @@
             <a href="flashcards.html">
                 Flashcards 🃏
             </a>
-            <a href="quiz.html" class="active">AI Quizzes ⚡</a>
+            <a href="quiz.html" class="active">AI Quizzes 🧠</a>
             <a href="dashboard.html#progress">
                 My Progress 📈
             </a>
-           <a href="dashboard.html#quiz-history">
-           Quiz History 📝
-           </a> 
+            <a href="dashboard.html#quiz-history">
+                Quiz History 📝
+            </a>
         </nav>
     </aside>
     <main class="dashboard-content">
         <section class="quiz-header">
             <h1>AI Practice Quizzes</h1>
-            <p>Test your knowledge with questions based on your notes and current web research.</p>
+            <p>Test your knowledge with questions based on relevant notes, with optional additional research when needed.</p>
         </section>
 
         <section class="api-key-settings" aria-labelledby="api-key-heading">
@@ -47,12 +47,12 @@
                 <div class="api-key-actions"><button type="submit" class="btn-primary">Save key for this session</button><button type="button" id="remove-gemini-key" class="btn-outline">Remove saved key</button></div>
                 <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
             </form>
-            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. It is not stored in your account, MongoDB, or server session. By default, MindVault uses free public Wikipedia search for web context, so Google Search grounding does not block free keys. Your notes go to Gemini, not Wikipedia. Sources are shown with each quiz. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
+            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. It is not stored in your account, MongoDB, or server session. Your notes are checked against the topic first. Additional public web research is only retrieved if your notes are unrelated or insufficient and you approve it. Research uses a small public Wikipedia summary rather than a second Gemini Search request to help conserve model quota. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
         </section>
 
         <section class="study-set-section note-library-section">
             <h2>Your Notes</h2>
-            <p>Upload text based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. Selected notes are sent to Google Gemini when you generate a quiz.</p>
+            <p>Upload text-based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. After you select notes and enter a topic, the AI checks whether the notes are relevant and detailed enough before creating a quiz. Select up to five notes at a time. If the notes are off-topic or too brief, you can approve limited additional web research.</p>
             <form id="note-upload-form" class="note-upload-form">
                 <label for="note-file">Choose a note file</label>
                 <input type="file" id="note-file" name="note" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required>
@@ -70,7 +70,7 @@
                 <div class="form-group">
                     <label for="study-material">Additional notes (optional)</label>
                     <textarea id="study-material" rows="6" maxlength="15000" placeholder="Add extra notes, or select saved notes above..."></textarea>
-                    <small>Select saved notes above or enter at least 20 characters. Gemini uses your notes as the primary source and searches the web for context.</small>
+                    <small>Select saved notes above or enter at least 20 characters. The AI checks topic relevance and note sufficiency first; extra web research requires your approval.</small>
                 </div>
                 <div class="form-group"><label for="question-count">Number of Questions</label><select id="question-count"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></div>
                 <div class="form-group"><label for="difficulty">Difficulty Level</label><select id="difficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>

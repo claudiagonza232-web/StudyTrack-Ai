@@ -832,3 +832,41 @@ button:disabled{
     gap: 10px;
     margin-top: 15px;
 }
+
+
+/* Explicit opt-in prompt shown when uploaded notes are irrelevant or insufficient. */
+.ai-research-decision {
+    margin: 16px 0 22px;
+    padding: 18px 20px;
+    border: 1px solid #93c5fd;
+    border-left: 4px solid #0866e8;
+    border-radius: 12px;
+    background: #eff6ff;
+    color: #13233e;
+}
+
+.ai-research-decision p {
+    margin-bottom: 14px;
+    line-height: 1.55;
+}
+
+.ai-research-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.ai-research-actions button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+@media (max-width: 600px) {
+    .ai-research-actions {
+        flex-direction: column;
+    }
+
+    .ai-research-actions button {
+        width: 100%;
+    }
+}

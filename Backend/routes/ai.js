@@ -25,35 +25,38 @@ const MAX_COMBINED_NOTE_CHARS = 15000;
 const quizGenerationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 8,
+    keyGenerator: (req) => `user:${String(req.session.userId)}`, // Count requests per signed-in account.
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {
         success: false,
         code: 'QUIZ_GENERATION_LIMITED',
-        message: 'You have generated the maximum number of quizzes for this 15-minute period. Please try again later.'
+        message: 'You have reached the AI quiz request limit (8 requests per 15 minutes). Please wait before trying again. Each note check or approved research retry counts as a request.'
     }
 });
 
 const flashcardGenerationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 8,
+    keyGenerator: (req) => `user:${String(req.session.userId)}`, // Count requests per signed-in account.
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {
         success: false,
         code: 'FLASHCARD_GENERATION_LIMITED',
-        message: 'You have generated the maximum number of flashcard sets for this 15-minute period. Please try again later.'
+        message: 'You have reached the AI flashcard request limit (8 requests per 15 minutes). Please wait before trying again. Each note check or approved research retry counts as a request.'
     }
 });
 
 const submissionLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 20,
+    limit: 10,
+    keyGenerator: (req) => `user:${String(req.session.userId)}`, // Keep submission limits per account too.
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {
         success: false,
-        message: 'Too many quiz submissions. Please wait a moment before trying again.'
+        message: 'You have reached the quiz submission limit (10 per 15 minutes). Please wait before submitting again.'
     }
 });
 
@@ -105,6 +108,31 @@ function sendAiError(res, error) {
     return res.status(500).json({
         success: false,
         message: 'Something went wrong while processing your AI request.'
+    });
+}
+
+
+function materialAssessmentMessage({ assessment, topic, contentType, allowResearch }) {
+    const reason = assessment?.reason ? ` ${assessment.reason}` : '';
+
+    if (allowResearch) {
+        return `Even after you approved additional web research, there was not enough reliable information to create ${contentType} for "${topic}".${reason} Try adding more relevant notes or choosing a more specific topic.`;
+    }
+
+    const issue = assessment?.status === 'irrelevant'
+        ? `The uploaded file or selected notes do not appear relevant to "${topic}".`
+        : `The uploaded file or selected notes do not contain enough information about "${topic}" to create reliable ${contentType}.`;
+
+    return `${issue}${reason} Would you like to use AI-assisted additional research about "${topic}" to generate ${contentType}? This will make one additional Gemini generation request and may use more of your API quota.`;
+}
+
+function sendMaterialAssessment(res, { assessment, topic, contentType, allowResearch }) {
+    return res.status(200).json({
+        success: true,
+        requiresResearch: !allowResearch,
+        researchAttempted: allowResearch,
+        assessment,
+        message: materialAssessmentMessage({ assessment, topic, contentType, allowResearch })
     });
 }
 
@@ -194,14 +222,25 @@ router.post('/quizzes/generate', requireLogin, quizGenerationLimiter, async (req
 
     try {
         const { topic, noteIds, studyMaterial: supplementalMaterial, questionCount, difficulty } = validation.value;
+        const allowResearch = req.body?.allowResearch === true;
         const studyMaterial = await buildStudyMaterial(req.session.userId, noteIds, supplementalMaterial);
         const generated = await generateQuiz({
             topic,
             studyMaterial,
             questionCount,
             difficulty,
-            apiKey
+            apiKey,
+            allowResearch
         });
+
+        if (generated.assessment?.status !== 'ready') {
+            return sendMaterialAssessment(res, {
+                assessment: generated.assessment,
+                topic,
+                contentType: 'a quiz',
+                allowResearch
+            });
+        }
 
         const quiz = await Quiz.create({
             userId: req.session.userId,
@@ -233,8 +272,19 @@ router.post('/flashcards/generate', requireLogin, flashcardGenerationLimiter, as
 
     try {
         const { topic, noteIds, studyMaterial: supplementalMaterial, cardCount, difficulty } = validation.value;
+        const allowResearch = req.body?.allowResearch === true;
         const studyMaterial = await buildStudyMaterial(req.session.userId, noteIds, supplementalMaterial);
-        const generated = await generateFlashcards({ topic, studyMaterial, cardCount, difficulty, apiKey });
+        const generated = await generateFlashcards({ topic, studyMaterial, cardCount, difficulty, apiKey, allowResearch });
+
+        if (generated.assessment?.status !== 'ready') {
+            return sendMaterialAssessment(res, {
+                assessment: generated.assessment,
+                topic,
+                contentType: 'flashcards',
+                allowResearch
+            });
+        }
+
         const set = await FlashcardSet.create({
             userId: req.session.userId,
             title: generated.title,
@@ -246,7 +296,9 @@ router.post('/flashcards/generate', requireLogin, flashcardGenerationLimiter, as
         });
         return res.status(201).json({
             success: true,
-            message: 'Your AI flashcards with web sources are ready.',
+            message: allowResearch
+                ? 'Your AI flashcards with additional web research are ready.'
+                : 'Your AI flashcards based on your notes are ready.',
             flashcardSet: toPublicFlashcardSet(set)
         });
     } catch (error) {
@@ -258,12 +310,10 @@ router.get('/flashcards', requireLogin, async (req, res) => {
     try {
         const sets = await FlashcardSet.find({ userId: req.session.userId })
             .sort({ createdAt: -1 }).limit(50).select('title topic difficulty cardCount createdAt');
-        return res.json({
-            success: true, flashcardSets: sets.map((set) => ({
+        return res.json({ success: true, flashcardSets: sets.map((set) => ({
                 id: set._id.toString(), title: set.title, topic: set.topic,
                 difficulty: set.difficulty, cardCount: set.cardCount, createdAt: set.createdAt
-            }))
-        });
+            })) });
     } catch (error) {
         return sendAiError(res, error);
     }
@@ -366,10 +416,6 @@ router.post('/quizzes/:quizId/submit', requireLogin, submissionLimiter, async (r
 
         // A grading result is still returned even if the optional AI feedback call fails.
         try {
-            if (quiz.attempts.length > 0) {
-                throw new Error('Use local feedback for retakes');
-            }
-
             const feedback = await generateQuizFeedback({
                 topic: quiz.topic,
                 difficulty: quiz.difficulty,
@@ -446,7 +492,6 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
                         {
                             $project: {
                                 _id: 0,
-                                quizId: { $toString: '$_id' },
                                 topic: '$topic',
                                 difficulty: '$difficulty',
                                 score: '$attempts.score',
@@ -501,53 +546,4 @@ router.get('/quizzes/progress', requireLogin, async (req, res) => {
         return sendAiError(res, error);
     }
 });
-
-// Retrieve a saved quiz for retaking.
-router.get('/quizzes/:quizId', requireLogin, async (req, res) => {
-    if (!mongoose.isObjectIdOrHexString(req.params.quizId)) {
-        return res.status(400).json({
-            success: false,
-            message: 'Invalid quiz ID.'
-        });
-    }
-
-    try {
-        const quiz = await Quiz.findOne({
-            _id: req.params.quizId,
-            userId: req.session.userId
-        });
-
-        if (!quiz) {
-            return res.status(404).json({
-                success: false,
-                message: 'Quiz not found.'
-            });
-        }
-
-        return res.json({
-            success: true,
-            quiz: toPublicQuiz(quiz)
-        });
-    } catch (error) {
-        return sendAiError(res, error);
-    }
-});
-
-// Clear all saved quizzes and attempts for the signed-in user.
-router.delete('/quizzes/history', requireLogin, async (req, res) => {
-    try {
-        const result = await Quiz.deleteMany({
-            userId: req.session.userId
-        });
-
-        return res.json({
-            success: true,
-            message: 'Quiz history cleared successfully.',
-            deletedCount: result.deletedCount
-        });
-    } catch (error) {
-        return sendAiError(res, error);
-    }
-});
-
 module.exports = router;

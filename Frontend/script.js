@@ -90,6 +90,53 @@ function setFormMessage(element, message, isError = false) {
     element.style.color = isError ? "#b42318" : "#067647";
 }
 
+// Show an explicit opt-in before any additional topic research is performed.
+function showResearchDecision(form, messageElement, promptText, onAccept) {
+    form.parentElement.querySelector('.ai-research-decision')?.remove();
+
+    const panel = document.createElement('section');
+    panel.className = 'ai-research-decision';
+    panel.setAttribute('aria-label', 'Additional research choice');
+
+    const prompt = document.createElement('p');
+    prompt.textContent = promptText;
+
+    const actions = document.createElement('div');
+    actions.className = 'ai-research-actions';
+
+    const acceptButton = document.createElement('button');
+    acceptButton.type = 'button';
+    acceptButton.className = 'btn-primary';
+    acceptButton.textContent = 'Yes, use additional research';
+
+    const cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.className = 'btn-outline';
+    cancelButton.textContent = 'No, I will update my notes';
+
+    acceptButton.addEventListener('click', async () => {
+        acceptButton.disabled = true;
+        cancelButton.disabled = true;
+        acceptButton.textContent = 'Researching and generating...';
+        try {
+            await onAccept();
+        } catch (error) {
+            setFormMessage(messageElement, error.message || 'Unable to use additional research.', true);
+        } finally {
+            panel.remove();
+        }
+    });
+
+    cancelButton.addEventListener('click', () => {
+        panel.remove();
+        setFormMessage(messageElement, 'No additional research was used. Add relevant notes or change the topic, then try again.');
+    });
+
+    actions.append(acceptButton, cancelButton);
+    panel.append(prompt, actions);
+    form.insertAdjacentElement('afterend', panel);
+}
+
 // =============================
 // User note library shared by quizzes and flashcards
 // =============================
@@ -102,6 +149,33 @@ let savedNotes = [];
 function selectedNoteIds() {
     if (!availableNotes) return [];
     return [...availableNotes.querySelectorAll('input[name="selected-note"]:checked')].map((input) => input.value);
+}
+
+function validateSelectedMaterialSize(noteIds, supplementalMaterial, messageElement) {
+    if (noteIds.length > 5) {
+        setFormMessage(messageElement, 'Select no more than five saved notes at a time.', true);
+        return false;
+    }
+
+    const selectedIds = new Set(noteIds);
+    const savedNoteCharacters = savedNotes
+        .filter((note) => selectedIds.has(note.id))
+        .reduce((total, note) => total + Number(note.characterCount || 0) + 13 + note.title.length, 0);
+    const supplementalCharacters = supplementalMaterial
+        ? 27 + supplementalMaterial.length
+        : 0;
+    const separatorCharacters = savedNoteCharacters && supplementalCharacters ? 2 : 0;
+
+    if (savedNoteCharacters + supplementalCharacters + separatorCharacters > 15000) {
+        setFormMessage(
+            messageElement,
+            'The selected notes and additional text exceed the 15,000-character AI limit. Select fewer notes or shorten the text before generating.',
+            true
+        );
+        return false;
+    }
+
+    return true;
 }
 
 function renderNotes() {
@@ -123,6 +197,14 @@ function renderNotes() {
         checkbox.type = "checkbox";
         checkbox.name = "selected-note";
         checkbox.value = note.id;
+        checkbox.addEventListener("change", () => {
+            if (selectedNoteIds().length > 5) {
+                checkbox.checked = false;
+                setFormMessage(noteMessage, "You can select up to five saved notes at a time.", true);
+            } else {
+                setFormMessage(noteMessage, "");
+            }
+        });
         const title = document.createElement("span");
         title.textContent = `${note.title} · ${note.characterCount.toLocaleString()} characters`;
         label.append(checkbox, title);
@@ -300,14 +382,55 @@ if (flashcardForm) {
             difficulty: document.getElementById("flashcard-difficulty").value
         };
         const button = flashcardForm.querySelector('button[type="submit"]');
-        button.disabled = true;
-        button.textContent = "Searching and generating...";
-        setFormMessage(flashcardMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
-        try {
-            const payload = await requestStudyTrackApi("/api/ai/flashcards/generate", { method: "POST", body: JSON.stringify(requestBody) });
+        if (!requestBody.topic || (!requestBody.studyMaterial && !requestBody.noteIds.length)) {
+            setFormMessage(flashcardMessage, "Enter a topic and select saved notes or add study material first.", true);
+            return;
+        }
+        if (!validateSelectedMaterialSize(requestBody.noteIds, requestBody.studyMaterial, flashcardMessage)) {
+            return;
+        }
+
+        const sendFlashcardRequest = (allowResearch) => requestStudyTrackApi(
+            "/api/ai/flashcards/generate",
+            { method: "POST", body: JSON.stringify({ ...requestBody, allowResearch }) }
+        );
+
+        const displayGeneratedSet = async (payload) => {
+            if (!payload.flashcardSet) {
+                setFormMessage(flashcardMessage, payload.message || "The available material was not sufficient to create flashcards. Add more relevant notes and try again.", true);
+                return false;
+            }
             showFlashcardSet(payload.flashcardSet);
             await loadFlashcardSets(payload.flashcardSet.id);
-            setFormMessage(flashcardMessage, payload.message);
+            setFormMessage(flashcardMessage, payload.message || "Your flashcards are ready.");
+            return true;
+        };
+
+        button.disabled = true;
+        button.textContent = "Checking notes...";
+        setFormMessage(flashcardMessage, "Checking whether your uploaded notes match the selected topic and contain enough information...");
+
+        try {
+            const payload = await sendFlashcardRequest(false);
+            if (payload.requiresResearch) {
+                setFormMessage(flashcardMessage, payload.message);
+                showResearchDecision(flashcardForm, flashcardMessage, payload.message, async () => {
+                    button.disabled = true;
+                    button.textContent = "Researching topic...";
+                    setFormMessage(flashcardMessage, "You approved additional research. MindVault is retrieving a small amount of public topic material, then asking Gemini to create your flashcards.");
+                    try {
+                        const researchedPayload = await sendFlashcardRequest(true);
+                        await displayGeneratedSet(researchedPayload);
+                    } catch (error) {
+                        setFormMessage(flashcardMessage, error.message, true);
+                    } finally {
+                        button.disabled = false;
+                        button.textContent = "Generate AI Flashcards";
+                    }
+                });
+                return;
+            }
+            await displayGeneratedSet(payload);
         } catch (error) {
             setFormMessage(flashcardMessage, error.message, true);
         } finally {
@@ -316,6 +439,7 @@ if (flashcardForm) {
         }
     });
 }
+
 
 // =============================
 // Signup: create the real MongoDB account
@@ -448,7 +572,7 @@ if (studySetCount) {
     studySetCount.textContent = "0";
     requestStudyTrackApi("/api/notes").then((payload) => {
         studySetCount.textContent = String(payload.notes?.length || 0);
-    }).catch(() => { });
+    }).catch(() => {});
 }
 async function loadQuizProgress() {
     try {
@@ -655,24 +779,55 @@ if (quizForm) {
             setFormMessage(quizMessage, "Enter a topic and select saved notes or add study material first.", true);
             return;
         }
+        if (!validateSelectedMaterialSize(requestBody.noteIds, requestBody.studyMaterial, quizMessage)) {
+            return;
+        }
 
-        generateButton.disabled = true;
-        generateButton.textContent = "Generating quiz...";
-        setFormMessage(quizMessage, "Gemini is reviewing your notes and gathering supporting web research. This may take a moment.");
-        quizSection.hidden = true;
-        quizResult.hidden = true;
+        const sendQuizRequest = (allowResearch) => requestStudyTrackApi("/api/ai/quizzes/generate", {
+            method: "POST",
+            body: JSON.stringify({ ...requestBody, allowResearch })
+        });
 
-        try {
-            const payload = await requestStudyTrackApi("/api/ai/quizzes/generate", {
-                method: "POST",
-                body: JSON.stringify(requestBody)
-            });
-
+        const displayGeneratedQuiz = (payload) => {
+            if (!payload.quiz) {
+                setFormMessage(quizMessage, payload.message || "The available material was not sufficient to create a quiz. Add more relevant notes and try again.", true);
+                return false;
+            }
             activeQuiz = payload.quiz;
             displayQuestions(activeQuiz);
             quizSection.hidden = false;
             submitQuiz.disabled = false;
-            setFormMessage(quizMessage, `Generated ${activeQuiz.questionCount} questions for ${activeQuiz.topic}.`);
+            setFormMessage(quizMessage, payload.message || `Generated ${activeQuiz.questionCount} questions for ${activeQuiz.topic}.`);
+            return true;
+        };
+
+        generateButton.disabled = true;
+        generateButton.textContent = "Checking notes...";
+        setFormMessage(quizMessage, "Checking whether your uploaded notes match the selected topic and contain enough information...");
+        quizSection.hidden = true;
+        quizResult.hidden = true;
+
+        try {
+            const payload = await sendQuizRequest(false);
+            if (payload.requiresResearch) {
+                setFormMessage(quizMessage, payload.message);
+                showResearchDecision(quizForm, quizMessage, payload.message, async () => {
+                    generateButton.disabled = true;
+                    generateButton.textContent = "Researching topic...";
+                    setFormMessage(quizMessage, "You approved additional research. MindVault is retrieving a small amount of public topic material, then asking Gemini to create your quiz.");
+                    try {
+                        const researchedPayload = await sendQuizRequest(true);
+                        displayGeneratedQuiz(researchedPayload);
+                    } catch (error) {
+                        setFormMessage(quizMessage, error.message, true);
+                    } finally {
+                        generateButton.disabled = false;
+                        generateButton.textContent = "Generate AI Quiz";
+                    }
+                });
+                return;
+            }
+            displayGeneratedQuiz(payload);
         } catch (error) {
             setFormMessage(quizMessage, error.message, true);
         } finally {
@@ -681,6 +836,7 @@ if (quizForm) {
         }
     });
 }
+
 
 if (submitQuiz) {
     submitQuiz.addEventListener("click", async function () {
@@ -782,64 +938,30 @@ if (logoutButton) {
     });
 }
 
-
 // Quiz History
 const quizHistoryList = document.getElementById("quiz-history-list");
+
 async function loadQuizHistory() {
     if (!quizHistoryList) return;
 
     try {
         const data = await requestStudyTrackApi("/api/ai/quizzes/history");
-        const attempts = data.attempts || [];
+        const attempts = data.attempts;
 
         quizHistoryList.replaceChildren();
-
-        const bestScore = document.getElementById("history-best-score");
-
-        if (bestScore) {
-            bestScore.textContent = data.bestScore != null
-                ? `${data.bestScore}%`
-                : "-";
-        }
 
         if (attempts.length === 0) {
             quizHistoryList.textContent = "No completed quizzes yet.";
             return;
         }
 
-        // Clear Quiz History button
-        const clearButton = document.createElement("button");
+        const bestScore = document.getElementById("history-best-score");
 
-        clearButton.type = "button";
-        clearButton.className = "btn-outline";
-        clearButton.textContent = "Clear Quiz History";
-        clearButton.style.color = "#dc2626";
-        clearButton.style.marginBottom = "16px";
-
-        clearButton.addEventListener("click", async () => {
-            const confirmed = window.confirm(
-                "Permanently delete all your saved quizzes and quiz history? This cannot be undone."
-            );
-
-            if (!confirmed) return;
-
-            clearButton.disabled = true;
-
-            try {
-                await requestStudyTrackApi(
-                    "/api/ai/quizzes/history",
-                    { method: "DELETE" }
-                );
-
-                window.location.reload();
-
-            } catch (error) {
-                alert(error.message || "Unable to clear quiz history.");
-                clearButton.disabled = false;
-            }
-        });
-
-        quizHistoryList.appendChild(clearButton);
+        if (bestScore) {
+            bestScore.textContent = data.bestScore !== null
+                ? `${data.bestScore}%`
+                : "-";
+        }
 
         attempts.forEach(attempt => {
             const card = document.createElement("article");
@@ -859,30 +981,14 @@ async function loadQuizHistory() {
 
             const details = document.createElement("p");
             details.className = "history-details";
-
             details.textContent =
                 `${attempt.difficulty} · ${new Date(attempt.submittedAt).toLocaleDateString()}`;
 
             const results = document.createElement("p");
-
             results.textContent =
                 `${attempt.correctCount} out of ${attempt.totalQuestions} questions correct`;
 
-            const retakeButton = document.createElement("button");
-
-            retakeButton.type = "button";
-            retakeButton.className = "btn-outline";
-            retakeButton.textContent = "Retake Quiz";
-            retakeButton.style.marginTop = "10px";
-
-            retakeButton.disabled = !attempt.quizId;
-
-            retakeButton.addEventListener("click", () => {
-                window.location.href =
-                    `quiz.html?retake=${encodeURIComponent(attempt.quizId)}`;
-            });
-
-            card.append(header, details, results, retakeButton);
+            card.append(header, details, results);
             quizHistoryList.appendChild(card);
         });
 
@@ -895,49 +1001,6 @@ async function loadQuizHistory() {
 if (quizHistoryList) {
     loadQuizHistory();
 }
-
-// Load a previously saved quiz without generating new questions.
-async function loadRetakeQuiz() {
-    if (!quizForm || !quizSection) return;
-
-    const quizId = new URLSearchParams(
-        window.location.search
-    ).get("retake");
-
-    if (!quizId) return;
-
-    const quizMessage = document.getElementById("quiz-message");
-    const generateButton = quizForm.querySelector('button[type="submit"]');
-
-    if (generateButton) generateButton.disabled = true;
-
-    try {
-        const payload = await requestStudyTrackApi(
-            `/api/ai/quizzes/${encodeURIComponent(quizId)}`
-        );
-
-        activeQuiz = payload.quiz;
-
-        displayQuestions(activeQuiz);
-
-        quizSection.hidden = false;
-        quizResult.hidden = true;
-        submitQuiz.disabled = false;
-
-        setFormMessage(
-            quizMessage,
-            `Retaking your saved quiz: ${activeQuiz.topic}`
-        );
-
-        quizSection.scrollIntoView({ behavior: "smooth" });
-
-    } catch (error) {
-        setFormMessage(quizMessage, error.message, true);
-    } finally {
-        if (generateButton) generateButton.disabled = false;
-    }
-}
-loadRetakeQuiz();
 
 // Forgot Password
 const forgotPasswordForm = document.getElementById("forgot-password-form");
