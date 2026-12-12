@@ -15,6 +15,7 @@ const TEST_USER_ID = '507f1f77bcf86cd799439011';
 const nativeFetch = global.fetch;
 
 const emailEnvironment = {
+    EMAIL_PROVIDER: 'smtp',
     APP_URL: 'https://mindvault.example.com',
     NODE_ENV: 'test',
     SMTP_HOST: 'smtp.example.com',
@@ -119,7 +120,7 @@ test('password reset sends a hashed, expiring token and does not reveal whether 
         async sendMail(message) {
             emailRequest = message;
             emailCount += 1;
-            return { messageId: 'test-message' };
+            return { messageId: 'test-message', accepted: [message.to] };
         }
     });
 

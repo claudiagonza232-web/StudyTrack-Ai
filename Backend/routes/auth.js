@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const nodemailer = require('nodemailer');
+const { getEmailSettings, sendEmail } = require('../services/emailService');
 const { createHash, randomBytes } = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
 const User = require('../models/User');
@@ -46,73 +46,37 @@ function hashPasswordResetToken(token) {
 }
 
 function getPasswordResetEmailSettings() {
-    const host = (process.env.SMTP_HOST || '').trim();
-    const port = Number(process.env.SMTP_PORT || 587);
-    const user = (process.env.SMTP_USER || '').trim();
-    const pass = process.env.SMTP_PASS || '';
+    const emailSettings = getEmailSettings();
     const configuredBaseUrl = (
-        process.env.APP_URL ||
-        process.env.APP_BASE_URL ||
-        ''
+        process.env.APP_URL || process.env.APP_BASE_URL || ''
     ).trim();
-
-    if (!host || !user || !pass || !configuredBaseUrl) {
-        return null;
-    }
-
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        return null;
-    }
+    if (!emailSettings || !configuredBaseUrl) return null;
 
     try {
         const baseUrl = new URL(configuredBaseUrl);
-
+        const isLocal = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(baseUrl.hostname);
         if (
             !['http:', 'https:'].includes(baseUrl.protocol) ||
-            baseUrl.username ||
-            baseUrl.password ||
+            baseUrl.username || baseUrl.password ||
             (process.env.NODE_ENV === 'production' &&
-                baseUrl.protocol !== 'https:')
-        ) {
-            return null;
-        }
-
-        return {
-            host,
-            port,
-            user,
-            pass,
-            from: user,
-            baseUrl: baseUrl.origin
-        };
+                (baseUrl.protocol !== 'https:' || isLocal))
+        ) return null;
+        return { ...emailSettings, baseUrl: baseUrl.origin };
     } catch {
         return null;
     }
 }
 
-async function sendPasswordResetEmail({
-    host, port, user, pass, from, to, resetUrl
-}) {
-    const transporter = nodemailer.createTransport({
-        host,
-        port,
-        secure: port === 465,
-        requireTLS: port !== 465,
-        auth: {
-            user,
-            pass
-        },
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 15000
-    });
-
-    await transporter.sendMail({
-        from,
+async function sendPasswordResetEmail({ to, resetUrl, ...settings }) {
+    const safeUrl = resetUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    await sendEmail(settings, {
         to,
         subject: 'Reset your MindVault password',
-        text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`
+        text: `Use this link to reset your MindVault password within 30 minutes:\n\n${resetUrl}\n\nIf you did not request a password reset, you can ignore this email.`,
+        html: `<h1>MindVault</h1><p>Reset your password within 30 minutes:</p><p><a href="${safeUrl}" style="background:#0866dc;color:white;padding:12px 20px;border-radius:6px;display:inline-block;text-decoration:none">Reset My Password</a></p><p>If the button does not work, copy this link:</p><p>${safeUrl}</p><p>If you did not request a password reset, ignore this email.</p>`
     });
+    console.log('[Password Reset] Email accepted by provider:', settings.provider);
 }
 
 router.post('/signup', signupLimiter, async (req, res) => {
@@ -244,7 +208,12 @@ router.post('/forgot-password', passwordResetRequestLimiter, async (req, res) =>
                 } catch (cleanupError) {
                     console.error('Password reset token cleanup failed:', cleanupError?.name || 'UnknownError');
                 }
-                console.error('Password reset email delivery failed:', error?.name || 'UnknownError');
+                console.error('[Password Reset] Email delivery failed:', {
+                    provider: emailSettings.provider,
+                    name: error?.name || 'UnknownError',
+                    code: error?.code,
+                    status: error?.status || error?.responseCode
+                });
             }
         }
 
@@ -281,7 +250,7 @@ router.post('/reset-password', passwordResetSubmitLimiter, async (req, res) => {
                 $set: { passwordHash },
                 $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 }
             },
-            { new: false }
+            { returnDocument: 'before' }
         );
 
         if (!user) {

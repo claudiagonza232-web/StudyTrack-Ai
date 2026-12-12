@@ -226,7 +226,8 @@ SESSION_SECRET=<random_secret_at_least_32_characters>
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
 GEMINI_GOOGLE_SEARCH_ENABLED=false
-APP_BASE_URL=http://localhost:3000
+APP_URL=http://localhost:3000
+EMAIL_PROVIDER=resend
 RESEND_API_KEY=
 PASSWORD_RESET_FROM=
 PORT=3000
@@ -243,9 +244,10 @@ Environment variable reference:
 | `GEMINI_API_KEY` | Recommended for deployment | Optional server-wide Gemini key. A student's personal key takes priority when supplied. |
 | `GEMINI_MODEL` | No | Gemini model name. Defaults to `gemini-3.8-flash`. |
 | `GEMINI_GOOGLE_SEARCH_ENABLED` | No | Defaults to `false`, using free public Wikipedia research. Set to `true` only when the Google project has Search grounding access; unavailable Search requests fall back to Wikipedia. |
-| `APP_BASE_URL` | Required for password reset | Public origin used to create password-reset links, such as `https://mindvault.example.com`. Use the local URL shown above during development. |
-| `RESEND_API_KEY` | Required for password reset | API key for the Resend email service. The server uses it only to send reset emails. |
-| `PASSWORD_RESET_FROM` | Required for password reset | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
+| `APP_URL` | Required for password reset | Public origin used to create password-reset links, such as `https://mindvault.example.com`. Use the local URL shown above during development. |
+| `EMAIL_PROVIDER` | For email delivery | Set to `resend` for HTTPS email delivery; defaults to `smtp` for legacy local settings. |
+| `RESEND_API_KEY` | Required for Resend | API key for the Resend email service. The server uses it only to send reset emails. |
+| `PASSWORD_RESET_FROM` | Required for Resend | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
 | `PORT` | No | Local server port. Defaults to `3000`. |
 | `NODE_ENV` | No | Set to `production` when deployed. Use `development` locally. |
 
@@ -339,7 +341,7 @@ Signup validation:
 - Email: valid email format, up to 254 characters.
 - Password: at least 8 characters and no more than 72 UTF-8 bytes (bcrypt input limit).
 
-Signup, login, and password-reset attempts are rate-limited. Reset tokens are stored as hashes and expire after 30 minutes. Configure the three password-reset environment variables above to enable email delivery; otherwise the reset request returns a configuration error.
+Signup, login, and password-reset attempts are rate-limited. Reset tokens are stored as hashes and expire after 30 minutes. Configure the password-reset environment variables above to enable email delivery; otherwise the reset request returns a configuration error.
 
 # AI API
 
@@ -482,7 +484,7 @@ The current server serves the frontend and backend from the same origin. Create 
 | Start Command | `cd Backend && npm start` |
 | Health Check Path | `/api/health` |
 
-Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_BASE_URL` (the deployed HTTPS origin), `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` (a sender verified with Resend). Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
+Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_URL` (the deployed HTTPS origin), `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` (a sender verified with Resend). Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
 
 Keep the `Frontend/` directory beside `Backend/` in the repository: Render must include both directories because Express serves `../Frontend` at runtime. In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [monorepo guide](https://render.com/docs/monorepo-support), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
 
@@ -494,7 +496,9 @@ Configure the hosting environment with:
 - `NODE_ENV=production`
 - `GEMINI_API_KEY` (recommended server key for Google Search grounding)
 - Optionally `GEMINI_MODEL`
-- `APP_BASE_URL`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` to enable password-reset emails
+- `APP_URL`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` to enable password-reset emails
+
+For Render Free, use the HTTPS Resend API; standard SMTP ports are blocked. Resend requires a verified sending domain to send to other users. For local or paid-host SMTP use `EMAIL_PROVIDER=smtp` (the default), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `APP_URL`. `APP_BASE_URL` is a legacy fallback when `APP_URL` is not set. Do not set conflicting URL values.
 
 The commands above run from the repository root. If you open a shell in `Backend/` instead, use `npm install` and `npm start` there.
 
