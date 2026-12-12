@@ -30,6 +30,13 @@ const userSchema = new mongoose.Schema({
         select: false
     },
 
+    backupCodeHashes: { type: [String], default: [], select: false },
+    recoveryChallenge: { type: mongoose.Schema.Types.Mixed, select: false },
+    recoveryRequestedAt: { type: Date, select: false },
+    loginChallenge: { type: mongoose.Schema.Types.Mixed, select: false },
+    loginCodeRequestedAt: { type: Date, select: false },
+    authEpoch: { type: String, default: null },
+
     passwordResetExpiresAt: {
         type: Date,
         select: false

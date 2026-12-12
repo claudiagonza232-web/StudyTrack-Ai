@@ -513,3 +513,11 @@ In production, the server sets secure session cookies and trusts one reverse pro
 - The app does not yet generate a multi-week study roadmap.
 - The dashboard loads persisted quiz attempts and uploaded-note counts for the signed-in user.
 - Automated tests do not replace testing with a real MongoDB Atlas connection and a valid Gemini API key.
+
+### Account recovery and optional email login verification
+
+- Signed-in users should visit **Dashboard → Account Security**, re-enter their password, generate eight backup codes and store them privately. Only hashes are saved in MongoDB. Generating new codes replaces the old set. Each code is single-use for either recovery or login verification.
+- **Forgot Password** now sends a six-digit email recovery code instead of a URL. Codes expire in ten minutes, allow five attempts, and requests are throttled. Existing reset links are still supported until expiry. Users with saved backup codes can instead choose **Use a saved backup code** and reset their password without email. Existing locked-out users with neither working email nor saved codes need an identity-verified support process; do not bypass authentication.
+- The login verification feature is opt-in at the server: `EMAIL_LOGIN_VERIFICATION=false` (default). Enable `true` only after delivery is confirmed and users have saved backup codes. It requires a valid password and an email code or a backup code; no authenticated session is created before verification. Email verification is not phishing-resistant MFA. Use a dedicated authenticator/passkeys for stronger assurance.
+- Email codes reuse `EMAIL_PROVIDER`, including Resend HTTPS or SMTP where permitted. Codes remove dependency on email links, not on delivery. Preserve the existing `SESSION_SECRET`; changing it invalidates pending email codes.
+- Resetting a password invalidates older authenticated sessions and outstanding reset/login challenges. No migration script is needed for the new optional User fields.

@@ -555,10 +555,19 @@ if (loginForm) {
         setFormMessage(message, "Verifying your account...");
 
         try {
-            await requestStudyTrackApi("/api/auth/login", {
+            const payload = await requestStudyTrackApi("/api/auth/login", {
                 method: "POST",
                 body: JSON.stringify({ username, password })
             });
+            if (payload.requiresVerification) {
+                loginForm.hidden = true;
+                document.getElementById("password").value = "";
+                const verificationForm = document.getElementById("login-verification-form");
+                verificationForm.hidden = false;
+                setFormMessage(document.getElementById("login-verification-message"), payload.message);
+                document.getElementById("login-verification-code").focus();
+                return;
+            }
             window.location.href = "dashboard.html";
         } catch (error) {
             setFormMessage(message, error.message, true);
@@ -575,7 +584,7 @@ if (loginForm) {
 const studentName = document.getElementById("student-name");
 const studySetCount = document.getElementById("study-set-count");
 const currentPage = window.location.pathname.split("/").pop().toLowerCase();
-const protectedPages = new Set(["dashboard.html", "flashcards.html", "quiz.html"]);
+const protectedPages = new Set(["dashboard.html", "flashcards.html", "quiz.html", "account-security.html"]);
 
 if (protectedPages.has(currentPage)) {
     requestStudyTrackApi("/api/auth/me")
@@ -1043,22 +1052,18 @@ const forgotPasswordMessage = document.getElementById("forgot-password-message")
 if (forgotPasswordForm) {
     forgotPasswordForm.addEventListener("submit", async function (event) {
         event.preventDefault();
-
         const email = document.getElementById("email").value.trim();
-
+        const button = forgotPasswordForm.querySelector('button[type="submit"]');
+        button.disabled = true;
         try {
-            await requestStudyTrackApi("/api/auth/forgot-password", {
-                method: "POST",
-                body: JSON.stringify({ email })
-            });
-
-            setFormMessage(forgotPasswordMessage,
-                "If an account exists, a reset link will be sent to your email.");
-
+            const result = await requestStudyTrackApi("/api/auth/request-recovery-code", { method: "POST", body: JSON.stringify({ email }) });
+            // Keep the email in this tab only; never put codes or email addresses in URLs.
+            sessionStorage.setItem("mindvaultRecoveryEmail", email);
+            sessionStorage.setItem("mindvaultRecoveryMessage", result.message);
+            window.location.href = "recovery.html?method=email";
         } catch (error) {
-            setFormMessage(forgotPasswordMessage,
-                error.message || "Unable to send reset link. Please try again.", true);
-        }
+            setFormMessage(forgotPasswordMessage, error.message, true);
+        } finally { button.disabled = false; }
     });
 }
 // Reset Password
@@ -1108,5 +1113,79 @@ if (resetPasswordForm) {
             setFormMessage(resetPasswordMessage,
                 error.message || "Unable to reset password. Request a new reset link.", true);
         }
+    });
+}
+
+
+const loginVerificationForm = document.getElementById("login-verification-form");
+if (loginVerificationForm) {
+    loginVerificationForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = loginVerificationForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+            await requestStudyTrackApi("/api/auth/verify-login-code", { method: "POST", body: JSON.stringify({ code: document.getElementById("login-verification-code").value.trim() }) });
+            window.location.href = "dashboard.html";
+        } catch (error) { setFormMessage(document.getElementById("login-verification-message"), error.message, true); }
+        finally { button.disabled = false; }
+    });
+}
+
+const accountRecoveryForm = document.getElementById("account-recovery-form");
+if (accountRecoveryForm) {
+    const method = new URLSearchParams(window.location.search).get("method") === "backup" ? "backup" : "email";
+    const identity = document.getElementById("recovery-identity");
+    const code = document.getElementById("recovery-code");
+    const message = document.getElementById("recovery-message");
+    if (method === "email") {
+        identity.type = "email";
+        identity.autocomplete = "email";
+        identity.value = sessionStorage.getItem("mindvaultRecoveryEmail") || "";
+        document.getElementById("recovery-identity-label").textContent = "Registered email";
+        document.getElementById("recovery-code-label").textContent = "Six-digit email code";
+        code.inputMode = "numeric";
+        code.maxLength = 6;
+        const notice = sessionStorage.getItem("mindvaultRecoveryMessage");
+        if (notice) setFormMessage(message, notice);
+    } else {
+        document.getElementById("recovery-identity-label").textContent = "Username";
+        document.getElementById("recovery-code-label").textContent = "Saved backup code";
+    }
+    accountRecoveryForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const password = document.getElementById("recovery-password").value;
+        if (password !== document.getElementById("recovery-confirm").value || password.length < 8 || new TextEncoder().encode(password).length > 72) {
+            return setFormMessage(message, "Passwords must match and contain 8 characters to 72 UTF-8 bytes.", true);
+        }
+        const body = { [method === "email" ? "email" : "username"]: identity.value.trim(), code: code.value.trim(), password };
+        const button = accountRecoveryForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+            const result = await requestStudyTrackApi(method === "email" ? "/api/auth/recover-with-email-code" : "/api/auth/recover-with-backup", { method: "POST", body: JSON.stringify(body) });
+            sessionStorage.removeItem("mindvaultRecoveryEmail");
+            sessionStorage.removeItem("mindvaultRecoveryMessage");
+            accountRecoveryForm.reset();
+            setFormMessage(message, result.message);
+            window.setTimeout(() => window.location.href = "login.html", 1500);
+        } catch (error) { setFormMessage(message, error.message, true); button.disabled = false; }
+    });
+}
+
+const backupCodesForm = document.getElementById("backup-codes-form");
+if (backupCodesForm) {
+    const message = document.getElementById("backup-codes-message");
+    const output = document.getElementById("backup-codes-output");
+    backupCodesForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!window.confirm("Generate new backup codes? All previously saved codes will stop working.")) return;
+        const button = backupCodesForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        try {
+            const result = await requestStudyTrackApi("/api/auth/backup-codes", { method: "POST", body: JSON.stringify({ password: document.getElementById("backup-current-password").value }) });
+            output.textContent = result.codes.join("\n");
+            output.hidden = false;
+            setFormMessage(message, "Save these codes privately now. They will not be displayed again.");
+        } catch (error) { setFormMessage(message, error.message, true); }
+        finally { backupCodesForm.reset(); button.disabled = false; }
     });
 }

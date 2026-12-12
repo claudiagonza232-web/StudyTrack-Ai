@@ -54,6 +54,15 @@
             <p id="login-message" role="status" aria-live="polite"></p>
         </form>
 
+        <form id="login-verification-form" hidden>
+            <div class="form-group">
+                <label for="login-verification-code">Six-digit email code or saved backup code</label>
+                <input type="text" id="login-verification-code" autocomplete="one-time-code" maxlength="35" required>
+            </div>
+            <button type="submit" class="auth-button">Verify and Log In</button>
+            <p id="login-verification-message" role="status" aria-live="polite"></p>
+            <p class="auth-link"><a href="login.html">Start over</a></p>
+        </form>
         <p class="auth-link">
             Don't have an account?
             <a href="signup.html">Sign Up</a>

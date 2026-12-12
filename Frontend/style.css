@@ -870,3 +870,7 @@ button:disabled{
         width: 100%;
     }
 }
+
+/* Recovery controls remain hidden until needed, including on auth forms. */
+[hidden] { display: none !important; }
+.backup-codes-output { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; line-height: 1.9; font-size: 0.85rem; padding: 0.75rem; border: 1px solid currentColor; border-radius: 8px; }

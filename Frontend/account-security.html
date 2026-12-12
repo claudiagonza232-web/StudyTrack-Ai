@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MindVault | Account Security</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="navbar"><a href="dashboard.html" class="logo">MindVault 💎</a><nav class="nav-links"><a href="dashboard.html">Dashboard</a></nav></header>
+<main class="auth-section"><div class="auth-card">
+    <h1>Account Security</h1>
+    <p class="auth-description">Generate eight one-time backup codes to recover your account if email is unavailable. Save them in a password manager or another private location before leaving this page.</p>
+    <form id="backup-codes-form">
+        <div class="form-group"><label for="backup-current-password">Current password</label><input id="backup-current-password" type="password" autocomplete="current-password" required></div>
+        <button type="submit" class="auth-button">Generate Backup Codes</button>
+    </form>
+    <p id="backup-codes-message" role="status" aria-live="polite"></p>
+    <pre id="backup-codes-output" class="backup-codes-output" hidden></pre>
+    <p class="auth-link">Generating a new set invalidates your previous codes.</p>
+    <p class="auth-link"><a href="dashboard.html">Back to Dashboard</a></p>
+</div></main>
+<script src="script.js"></script>
+</body></html>

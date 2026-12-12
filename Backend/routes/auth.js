@@ -4,6 +4,7 @@ const { getEmailSettings, sendEmail } = require('../services/emailService');
 const { createHash, randomBytes } = require('node:crypto');
 const { rateLimit } = require('express-rate-limit');
 const User = require('../models/User');
+const { CODE_TTL_MS, CODE_COOLDOWN_MS, MAX_ATTEMPTS, makeBackupCodes, backupHash, makeEmailCode, emailCodeHash } = require('../services/recoveryCodes');
 
 const router = express.Router();
 
@@ -138,6 +139,10 @@ router.post('/login', loginLimiter, async (req, res) => {
             return res.status(401).json({ message: 'Invalid username or password.' });
         }
 
+        if (process.env.EMAIL_LOGIN_VERIFICATION === 'true') {
+            return await beginEmailLogin(req, res, user);
+        }
+
         // Regenerate the session ID after authentication to prevent session fixation.
         req.session.regenerate((regenerateError) => {
             if (regenerateError) {
@@ -146,6 +151,7 @@ router.post('/login', loginLimiter, async (req, res) => {
             }
 
             req.session.userId = user._id.toString();
+            req.session.authEpoch = user.authEpoch || null;
             req.session.save((saveError) => {
                 if (saveError) {
                     console.error('Session save failed:', saveError.name);
@@ -247,8 +253,8 @@ router.post('/reset-password', passwordResetSubmitLimiter, async (req, res) => {
                 passwordResetExpiresAt: { $gt: new Date() }
             },
             {
-                $set: { passwordHash },
-                $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 }
+                $set: { passwordHash, authEpoch: randomBytes(16).toString('hex') },
+                $unset: resetArtifacts
             },
             { returnDocument: 'before' }
         );
@@ -261,6 +267,170 @@ router.post('/reset-password', passwordResetSubmitLimiter, async (req, res) => {
     } catch (error) {
         console.error('Password reset failed:', error?.name || 'UnknownError');
         return res.status(500).json({ message: 'Unable to reset your password right now.' });
+    }
+});
+
+
+const resetArtifacts = { passwordResetTokenHash: 1, passwordResetExpiresAt: 1, recoveryChallenge: 1, loginChallenge: 1 };
+const backupLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many recovery attempts. Try again later.' } });
+const invalidCode = 'Invalid or expired code. Check your details or request a new code.';
+const validPassword = password => typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password, 'utf8') <= 72;
+const validUsername = username => /^[a-z0-9_]{3,30}$/.test(username);
+const validEmail = email => email.length <= 254 && /^\S+@\S+\.\S+$/.test(email);
+const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const sixDigits = value => typeof value === 'string' && /^\d{6}$/.test(value);
+const regenerate = req => new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
+const saveSession = req => new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
+
+function issueChallenge(purpose, user) {
+    const id = randomBytes(16).toString('hex');
+    const code = makeEmailCode();
+    return { code, challenge: { id, hash: emailCodeHash(purpose, id, code), attempts: 0, expiresAt: new Date(Date.now() + CODE_TTL_MS), epoch: user.authEpoch || null } };
+}
+
+function cooldown(field) {
+    return { $or: [{ [field]: { $exists: false } }, { [field]: { $lte: new Date(Date.now() - CODE_COOLDOWN_MS) } }] };
+}
+
+async function emailCode(settings, to, code, purpose) {
+    await sendEmail(settings, { to, subject: `MindVault ${purpose} code`, text: `Your MindVault ${purpose} code is ${code}. It expires in 10 minutes. Do not share it. If you did not request this, ignore this email.` });
+}
+
+// A signed-in user must re-enter their password to replace the backup codes.
+router.post('/backup-codes', backupLimiter, async (req, res) => {
+    if (!req.session?.userId) return res.status(401).json({ message: 'Please log in first.' });
+    try {
+        const password = req.body?.password;
+        const user = await User.findById(req.session.userId);
+        if (!validPassword(password) || !user || !await bcrypt.compare(password, user.passwordHash)) {
+            return res.status(401).json({ message: 'Incorrect password.' });
+        }
+        const codes = makeBackupCodes();
+        const result = await User.updateOne({ _id: user._id, passwordHash: user.passwordHash, authEpoch: user.authEpoch || null }, { $set: { backupCodeHashes: codes.map(backupHash) } });
+        if (!result.matchedCount) return res.status(409).json({ message: 'Account changed. Log in again.' });
+        res.set('Cache-Control', 'no-store');
+        return res.json({ codes });
+    } catch (error) {
+        console.error('Backup code generation failed:', error.name);
+        return res.status(500).json({ message: 'Unable to generate backup codes.' });
+    }
+});
+
+router.post('/recover-with-backup', passwordResetSubmitLimiter, async (req, res) => {
+    const username = normalize(req.body?.username);
+    const hash = backupHash(req.body?.code);
+    const password = req.body?.password;
+    if (!validUsername(username) || !hash || !validPassword(password)) return res.status(400).json({ message: 'Enter your username, a valid backup code and a new password (8–72 UTF-8 bytes maximum).' });
+    try {
+        const passwordHash = await bcrypt.hash(password, 12);
+        // Match and remove the code in the same atomic operation; it cannot be reused.
+        const user = await User.findOneAndUpdate({ username, backupCodeHashes: hash }, {
+            $set: { passwordHash, authEpoch: randomBytes(16).toString('hex') },
+            $pull: { backupCodeHashes: hash }, $unset: resetArtifacts
+        }, { returnDocument: 'before' });
+        if (!user) return res.status(400).json({ message: invalidCode });
+        return res.json({ message: 'Password reset successfully. Please log in.' });
+    } catch (error) {
+        console.error('Backup recovery failed:', error.name);
+        return res.status(500).json({ message: 'Unable to reset your password.' });
+    }
+});
+
+router.post('/request-recovery-code', passwordResetRequestLimiter, async (req, res) => {
+    const email = normalize(req.body?.email);
+    if (!validEmail(email)) return res.status(400).json({ message: 'Enter a valid email.' });
+    const settings = getEmailSettings();
+    if (!settings) return res.status(503).json({ message: 'Email recovery is unavailable. Try a saved backup code.' });
+    try {
+        const user = await User.findOne({ email });
+        if (user) {
+            const { code, challenge } = issueChallenge('recovery', user);
+            const issued = await User.findOneAndUpdate({ _id: user._id, authEpoch: user.authEpoch || null, ...cooldown('recoveryRequestedAt') }, { $set: { recoveryChallenge: challenge, recoveryRequestedAt: new Date() } });
+            if (issued) {
+                try {
+                    await emailCode(settings, user.email, code, 'password recovery');
+                    console.log('[Recovery Code] Email accepted by provider:', settings.provider);
+                } catch (error) {
+                    await User.updateOne({ _id: user._id, 'recoveryChallenge.id': challenge.id }, { $unset: { recoveryChallenge: 1 } });
+                    console.error('[Recovery Code] Email failed:', error.name, error.status || error.code);
+                }
+            }
+        }
+        return res.json({ message: 'If the account exists and delivery succeeds, a code will arrive. Check spam or use a saved backup code.' });
+    } catch (error) {
+        console.error('Recovery request failed:', error.name);
+        return res.status(500).json({ message: 'Unable to request a recovery code.' });
+    }
+});
+
+router.post('/recover-with-email-code', passwordResetSubmitLimiter, async (req, res) => {
+    const email = normalize(req.body?.email);
+    const { code, password } = req.body || {};
+    if (!validEmail(email) || !sixDigits(code) || !validPassword(password)) return res.status(400).json({ message: 'Enter your email, six-digit code and a valid new password.' });
+    try {
+        // Count every attempt atomically, even from different clients.
+        const attempted = await User.findOneAndUpdate({ email, 'recoveryChallenge.expiresAt': { $gt: new Date() }, 'recoveryChallenge.attempts': { $lt: MAX_ATTEMPTS } }, { $inc: { 'recoveryChallenge.attempts': 1 } }, { returnDocument: 'before' }).select('+recoveryChallenge');
+        if (!attempted) return res.status(400).json({ message: invalidCode });
+        const challenge = attempted.recoveryChallenge;
+        const hash = emailCodeHash('recovery', challenge.id, code);
+        const passwordHash = await bcrypt.hash(password, 12);
+        const user = await User.findOneAndUpdate({ _id: attempted._id, authEpoch: challenge.epoch, 'recoveryChallenge.id': challenge.id, 'recoveryChallenge.hash': hash, 'recoveryChallenge.expiresAt': { $gt: new Date() } }, { $set: { passwordHash, authEpoch: randomBytes(16).toString('hex') }, $unset: resetArtifacts }, { returnDocument: 'before' });
+        if (!user) return res.status(400).json({ message: invalidCode });
+        return res.json({ message: 'Password reset successfully. Please log in.' });
+    } catch (error) {
+        console.error('Email code recovery failed:', error.name);
+        return res.status(500).json({ message: 'Unable to reset your password.' });
+    }
+});
+
+// Optional email login challenge. Never grants an authenticated session until a code is consumed.
+async function beginEmailLogin(req, res, user) {
+    const { code, challenge } = issueChallenge('login', user);
+    const issued = await User.findOneAndUpdate({ _id: user._id, passwordHash: user.passwordHash, authEpoch: user.authEpoch || null, ...cooldown('loginCodeRequestedAt') }, { $set: { loginChallenge: challenge, loginCodeRequestedAt: new Date() } });
+    if (!issued) return res.status(429).json({ message: 'Please wait one minute before starting another login.' });
+    await regenerate(req);
+    req.session.pendingLogin = { userId: user._id.toString(), id: challenge.id };
+    await saveSession(req);
+    let emailSent = false;
+    const settings = getEmailSettings();
+    if (settings) {
+        try {
+            await emailCode(settings, user.email, code, 'login verification');
+            emailSent = true;
+        } catch (error) {
+            console.error('[Login Code] Email failed:', error.name, error.status || error.code);
+        }
+    }
+    return res.status(202).json({ requiresVerification: true, message: emailSent ? 'Check your email for the login code or use a saved backup code.' : 'Email could not be sent. Use a saved backup code or try again later.' });
+}
+
+router.post('/verify-login-code', passwordResetSubmitLimiter, async (req, res) => {
+    const pending = req.session?.pendingLogin;
+    const code = req.body?.code;
+    const backup = backupHash(code);
+    if (!pending || (!sixDigits(code) && !backup)) return res.status(400).json({ message: 'Start a login and enter a valid code.' });
+    try {
+        const attempted = await User.findOneAndUpdate({ _id: pending.userId, 'loginChallenge.id': pending.id, 'loginChallenge.expiresAt': { $gt: new Date() }, 'loginChallenge.attempts': { $lt: MAX_ATTEMPTS } }, { $inc: { 'loginChallenge.attempts': 1 } }, { returnDocument: 'before' }).select('+loginChallenge');
+        if (!attempted) return res.status(400).json({ message: invalidCode });
+        const challenge = attempted.loginChallenge;
+        const query = { _id: pending.userId, authEpoch: challenge.epoch, 'loginChallenge.id': pending.id, 'loginChallenge.expiresAt': { $gt: new Date() } };
+        const update = { $unset: { loginChallenge: 1 } };
+        if (backup) {
+            query.backupCodeHashes = backup;
+            update.$pull = { backupCodeHashes: backup };
+        } else {
+            query['loginChallenge.hash'] = emailCodeHash('login', pending.id, code);
+        }
+        const user = await User.findOneAndUpdate(query, update, { returnDocument: 'before' });
+        if (!user) return res.status(400).json({ message: invalidCode });
+        await regenerate(req);
+        req.session.userId = user._id.toString();
+        req.session.authEpoch = user.authEpoch || null;
+        await saveSession(req);
+        return res.json({ message: 'Login successful.', user: { id: user._id.toString(), username: user.username, email: user.email } });
+    } catch (error) {
+        console.error('Login verification failed:', error.name);
+        return res.status(500).json({ message: 'Unable to verify your login.' });
     }
 });
 

@@ -323,8 +323,11 @@ test('password reset atomically consumes a valid token and rejects reuse', async
 
             assert.deepEqual(consumedUpdate.$unset, {
                 passwordResetTokenHash: 1,
-                passwordResetExpiresAt: 1
+                passwordResetExpiresAt: 1,
+                recoveryChallenge: 1,
+                loginChallenge: 1
             });
+            assert.match(consumedUpdate.$set.authEpoch, /^[a-f0-9]{32}$/);
         });
     } finally {
         User.findOneAndUpdate = originalFindOneAndUpdate;

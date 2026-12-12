@@ -9,6 +9,7 @@ const MongoStore = connectMongo.default || connectMongo;
 const helmet = require('helmet');
 
 const authRoutes = require('./routes/auth');
+const User = require('./models/User');
 const aiRoutes = require('./routes/ai');
 const notesRoutes = require('./routes/notes');
 
@@ -61,6 +62,21 @@ function configureApplication() {
             maxAge: 1000 * 60 * 60 * 24
         }
     }));
+
+    // Password recovery invalidates all previously authenticated sessions.
+    app.use('/api', async (req, res, next) => {
+        if (!req.session?.userId) return next();
+        try {
+            const user = await User.findById(req.session.userId).select('authEpoch');
+            if (!user || (user.authEpoch || null) !== (req.session.authEpoch || null)) {
+                return req.session.destroy(() => {
+                    res.clearCookie('studytrack.sid', { path: '/' });
+                    res.status(401).json({ message: 'Your session expired. Please log in again.' });
+                });
+            }
+            return next();
+        } catch (error) { return next(error); }
+    });
 
     // Session middleware must run before authentication and AI routes.
     app.use('/api/auth', authRoutes);

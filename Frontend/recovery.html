@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>MindVault | Recover Account</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="navbar"><a href="index.html" class="logo">MindVault 💎</a><nav class="nav-links"><a href="login.html">Login</a></nav></header>
+<main class="auth-section"><div class="auth-card">
+    <h1>Recover Account</h1>
+    <p class="auth-description">Enter your recovery details and choose a new password.</p>
+    <form id="account-recovery-form">
+        <div class="form-group"><label id="recovery-identity-label" for="recovery-identity">Username</label><input id="recovery-identity" type="text" autocomplete="username" required></div>
+        <div class="form-group"><label id="recovery-code-label" for="recovery-code">Recovery code</label><input id="recovery-code" type="text" autocomplete="one-time-code" maxlength="35" required></div>
+        <div class="form-group"><label for="recovery-password">New password</label><input id="recovery-password" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="form-group"><label for="recovery-confirm">Confirm password</label><input id="recovery-confirm" type="password" autocomplete="new-password" minlength="8" required></div>
+        <button class="auth-button" type="submit">Reset Password</button>
+    </form>
+    <p id="recovery-message" role="status" aria-live="polite"></p>
+    <p class="auth-link"><a href="forgot-password.html">Request an email code</a> · <a href="recovery.html?method=backup">Use a backup code</a></p>
+    <p class="auth-link"><a href="login.html">Back to Login</a></p>
+</div></main>
+<script src="script.js"></script>
+</body></html>
