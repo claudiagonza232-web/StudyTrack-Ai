@@ -14,6 +14,7 @@ const progressBar = document.getElementById("progress-bar");
 const nextButton = document.getElementById("next-card");
 const flashcardProgress = document.getElementById("flashcard-progress");
 const studySet = document.getElementById("study-set");
+let flashcardSelectionRequestId = 0;
 
 // =============================
 // Shared API configuration and request helper
@@ -158,15 +159,19 @@ function validateSelectedMaterialSize(noteIds, supplementalMaterial, messageElem
     }
 
     const selectedIds = new Set(noteIds);
-    const savedNoteCharacters = savedNotes
-        .filter((note) => selectedIds.has(note.id))
-        .reduce((total, note) => total + Number(note.characterCount || 0) + 13 + note.title.length, 0);
-    const supplementalCharacters = supplementalMaterial
-        ? 27 + supplementalMaterial.length
-        : 0;
-    const separatorCharacters = savedNoteCharacters && supplementalCharacters ? 2 : 0;
+    const selectedNotes = savedNotes.filter((note) => selectedIds.has(note.id));
+    const materialSections = selectedNotes.map((note) =>
+        "Saved note: ".length + note.title.length + 1 + Number(note.characterCount || 0)
+    );
 
-    if (savedNoteCharacters + supplementalCharacters + separatorCharacters > 15000) {
+    if (supplementalMaterial) {
+        materialSections.push("Additional study material\n".length + supplementalMaterial.length);
+    }
+
+    const separatorCharacters = Math.max(0, materialSections.length - 1) * 2;
+    const totalCharacters = materialSections.reduce((total, length) => total + length, 0) + separatorCharacters;
+
+    if (totalCharacters > 15000) {
         setFormMessage(
             messageElement,
             'The selected notes and additional text exceed the 15,000-character AI limit. Select fewer notes or shorten the text before generating.',
@@ -299,7 +304,14 @@ function showFlashcardSet(set) {
     activeFlashcardSet = set;
     currentCard = 0;
     const stored = sessionStorage.getItem(`mindVaultReviewed:${set.id}`);
-    try { reviewedCards = new Set(JSON.parse(stored || "[]")); } catch { reviewedCards = new Set(); }
+    try {
+        const storedIndexes = JSON.parse(stored || "[]");
+        reviewedCards = new Set(Array.isArray(storedIndexes)
+            ? storedIndexes.filter((index) => Number.isInteger(index) && index >= 0 && index < set.cards.length)
+            : []);
+    } catch {
+        reviewedCards = new Set();
+    }
     document.getElementById("flashcard-set-title").textContent = `${set.title} · ${set.difficulty}`;
     flashcardStudy.hidden = false;
     flashcardProgressSection.hidden = false;
@@ -326,7 +338,11 @@ async function loadFlashcardSets(selectedId = "") {
         const payload = await requestStudyTrackApi("/api/ai/flashcards");
         studySet.replaceChildren(new Option("Choose a saved set", ""));
         (payload.flashcardSets || []).forEach((set) => studySet.add(new Option(`${set.title} · ${set.cardCount} cards`, set.id)));
-        if (selectedId) studySet.value = selectedId;
+        if (activeFlashcardSet && ![...studySet.options].some((option) => option.value === activeFlashcardSet.id)) {
+            studySet.add(new Option(`${activeFlashcardSet.title} - ${activeFlashcardSet.cards.length} cards`, activeFlashcardSet.id));
+        }
+        const preferredId = selectedId || activeFlashcardSet?.id;
+        if (preferredId) studySet.value = preferredId;
     } catch (error) {
         if (error.status !== 401) setFormMessage(flashcardMessage, error.message, true);
     }
@@ -335,17 +351,28 @@ async function loadFlashcardSets(selectedId = "") {
 if (studySet) {
     loadFlashcardSets();
     studySet.addEventListener("change", async () => {
+        const requestId = ++flashcardSelectionRequestId;
         if (!studySet.value) {
+            activeFlashcardSet = null;
             if (flashcardStudy) flashcardStudy.hidden = true;
             if (flashcardProgressSection) flashcardProgressSection.hidden = true;
             if (flashcardSourceSection) flashcardSourceSection.hidden = true;
             return;
         }
+
+        activeFlashcardSet = null;
+        if (flashcardStudy) flashcardStudy.hidden = true;
+        if (flashcardProgressSection) flashcardProgressSection.hidden = true;
+        if (flashcardSourceSection) flashcardSourceSection.hidden = true;
+        setFormMessage(flashcardMessage, "Loading saved flashcards...");
+
         try {
             const payload = await requestStudyTrackApi(`/api/ai/flashcards/${encodeURIComponent(studySet.value)}`);
+            if (requestId !== flashcardSelectionRequestId) return;
             showFlashcardSet(payload.flashcardSet);
+            setFormMessage(flashcardMessage, "");
         } catch (error) {
-            setFormMessage(flashcardMessage, error.message, true);
+            if (requestId === flashcardSelectionRequestId) setFormMessage(flashcardMessage, error.message, true);
         }
     });
 }
@@ -400,8 +427,15 @@ if (flashcardForm) {
                 setFormMessage(flashcardMessage, payload.message || "The available material was not sufficient to create flashcards. Add more relevant notes and try again.", true);
                 return false;
             }
+            flashcardSelectionRequestId += 1;
+            if (studySet) {
+                const set = payload.flashcardSet;
+                if (![...studySet.options].some((option) => option.value === set.id)) {
+                    studySet.add(new Option(`${set.title} - ${set.cards.length} cards`, set.id), 1);
+                }
+                studySet.value = set.id;
+            }
             showFlashcardSet(payload.flashcardSet);
-            await loadFlashcardSets(payload.flashcardSet.id);
             setFormMessage(flashcardMessage, payload.message || "Your flashcards are ready.");
             return true;
         };
